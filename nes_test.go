@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestReturErrorOnBadHeader(t *testing.T) {
+func TestReturnErrorOnBadHeader(t *testing.T) {
 	badHeader := []byte{'B', 'A', 'D', 0x1A}
 	err := validateHeader(badHeader)
 	if err == nil {

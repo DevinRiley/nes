@@ -205,6 +205,7 @@ func loadTestRom(cpu *CPU) {
 	cpu.byteToFlags(0x24)
 
 }
+
 func main() {
 	cpu := NewCPU()
 	cpu.Print()
