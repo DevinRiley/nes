@@ -10,7 +10,6 @@ type CPU struct {
 	A      uint8
 	X      uint8
 	Y      uint8
-	F      byte // 8 bit status flags
 	NFlag  bool // negative flag
 	VFlag  bool // overflow flag
 	UFlag  bool // unused
@@ -47,13 +46,17 @@ func (cpu *CPU) PrintTest(instruction Instruction) {
 
 func (cpu *CPU) Exec() {
 	opcode := cpu.Memory.Read(cpu.PC)
+	instruction, ok := instructionMap[opcode]
+	if !ok {
+		panic(fmt.Sprintf("unimplemented opcode $%02X at $%04X", opcode, cpu.PC))
+	}
+
 	context := context(cpu, opcode)
 
 	if cpu.Debug {
-		cpu.PrintTest(instructionMap[opcode])
+		cpu.PrintTest(instruction)
 	}
 
-	instruction := instructionMap[opcode]
 	cpu.PC += instruction.Bytes
 	instruction.Exec(cpu, context)
 	cpu.Cycles += instruction.Cycles
@@ -218,7 +221,6 @@ func NewCPU(memory Memory) *CPU {
 		A:      0x00,
 		X:      0x00,
 		Y:      0x00,
-		F:      0x00,
 		Cycles: 0,
 	}
 }

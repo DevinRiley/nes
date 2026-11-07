@@ -1,9 +1,5 @@
 package main
 
-import (
-	"fmt"
-)
-
 type AddressingMode uint8
 
 const (
@@ -2493,10 +2489,6 @@ var SLO = func(cpu *CPU, context *InstructionContext) {
 var SRE = func(cpu *CPU, context *InstructionContext) {
 	LSR(cpu, context)
 	EOR(cpu, context)
-}
-
-func fakeFunctionNeverCalled() {
-	fmt.Println("So i can keep fmt imported, lol")
 }
 
 func branchRelative(cpu *CPU, context *InstructionContext) {

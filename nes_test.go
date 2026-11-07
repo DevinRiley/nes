@@ -294,3 +294,17 @@ func TestParseRom(t *testing.T) {
 		t.Error("Incorrect TVSystem (NTSC or PAL)")
 	}
 }
+
+func TestParseRomReturnsErrorOnTruncatedFile(t *testing.T) {
+	header := []byte{'N', 'E', 'S', 0x1A, 0x01, 0x00, 0x00, 0x00, 0, 0, 0, 0, 0, 0, 0, 0}
+
+	// header promises 16KB of PRG data but none follows
+	rom, err := parseRom(bytes.NewBuffer(header))
+	if err == nil {
+		t.Error("expected error for truncated PRG data")
+	}
+
+	if rom != nil {
+		t.Error("expected no ROM on error")
+	}
+}

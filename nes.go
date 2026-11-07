@@ -138,14 +138,11 @@ func parseRom(file io.Reader) (*ROM, error) {
 
 	header := make([]byte, 16)
 	if _, err := io.ReadFull(file, header); err != nil {
-		fmt.Println(err)
-		return &rom, err
+		return nil, fmt.Errorf("reading header: %w", err)
 	}
 
-	err := validateHeader(header)
-	if err != nil {
-		fmt.Println(err)
-		return &rom, err
+	if err := validateHeader(header); err != nil {
+		return nil, err
 	}
 
 	rom.PRGSize = parsePrgRomSize(header[4])
@@ -162,23 +159,18 @@ func parseRom(file io.Reader) (*ROM, error) {
 	// read in trainer if it exists -- currently unused
 	if rom.Trainer {
 		trainer := make([]byte, 512)
-		_, err := io.ReadFull(file, trainer)
-
-		if err != nil {
-			fmt.Println(err)
-			return &rom, err
+		if _, err := io.ReadFull(file, trainer); err != nil {
+			return nil, fmt.Errorf("reading trainer: %w", err)
 		}
 	}
 
 	// read in PRG Data
 	rom.PRGData = make([]byte, rom.PRGSize)
-	_, err = io.ReadFull(file, rom.PRGData)
-	if err != nil {
-		fmt.Println(err)
-		return &rom, err
+	if _, err := io.ReadFull(file, rom.PRGData); err != nil {
+		return nil, fmt.Errorf("reading PRG data: %w", err)
 	}
 
-	return &rom, err
+	return &rom, nil
 }
 
 func printRom(rom *ROM) {

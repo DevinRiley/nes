@@ -5136,3 +5136,18 @@ func TestCLD(t *testing.T) {
 		t.Error("did not clear DFlag")
 	}
 }
+
+func TestExecPanicsOnUnimplementedOpcode(t *testing.T) {
+	cpu := newTestCPU()
+	cpu.PC = 0x0200
+	cpu.Memory.Write(0x0200, 0x02) // KIL, which is not implemented
+
+	defer func() {
+		message, _ := recover().(string)
+		if message != "unimplemented opcode $02 at $0200" {
+			t.Errorf("expected unimplemented opcode panic, got %q", message)
+		}
+	}()
+
+	cpu.Exec()
+}
