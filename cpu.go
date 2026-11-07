@@ -20,7 +20,7 @@ type CPU struct {
 	ZFlag  bool // zero flag
 	CFlag  bool // carry flag
 	Cycles uint
-	Memory [0x10000]byte
+	Memory Memory
 	Debug  bool
 }
 
@@ -29,9 +29,9 @@ func (cpu *CPU) Print() {
 }
 
 func (cpu *CPU) PrintTest(instruction Instruction) {
-	w0 := fmt.Sprintf("%02X", cpu.Memory[cpu.PC+0])
-	w1 := fmt.Sprintf("%02X", cpu.Memory[cpu.PC+1])
-	w2 := fmt.Sprintf("%02X", cpu.Memory[cpu.PC+2])
+	w0 := fmt.Sprintf("%02X", cpu.Memory.Read(cpu.PC+0))
+	w1 := fmt.Sprintf("%02X", cpu.Memory.Read(cpu.PC+1))
+	w2 := fmt.Sprintf("%02X", cpu.Memory.Read(cpu.PC+2))
 	if instruction.Bytes < 2 {
 		w1 = "  "
 	}
@@ -46,7 +46,7 @@ func (cpu *CPU) PrintTest(instruction Instruction) {
 }
 
 func (cpu *CPU) Exec() {
-	opcode := cpu.Memory[cpu.PC]
+	opcode := cpu.Memory.Read(cpu.PC)
 	context := context(cpu, opcode)
 
 	if cpu.Debug {
@@ -123,13 +123,23 @@ func (cpu *CPU) stackPop16() uint16 {
 }
 
 func (cpu *CPU) stackPush(value byte) {
-	cpu.Memory[0x100|uint16(cpu.SP)] = value
+	cpu.Memory.Write(0x100|uint16(cpu.SP), value)
 	cpu.SP -= 1
 }
 
 func (cpu *CPU) stackPop() byte {
 	cpu.SP += 1
-	return cpu.Memory[0x100|uint16(cpu.SP)]
+	return cpu.Memory.Read(0x100 | uint16(cpu.SP))
+}
+
+// modify applies a read-modify-write operation to the instruction's
+// operand, which is either the accumulator or a location in memory.
+func (cpu *CPU) modify(context *InstructionContext, operation func(byte) byte) {
+	if context.AddressingMode == Accumulator {
+		cpu.A = operation(cpu.A)
+	} else {
+		cpu.Memory.Write(context.Address, operation(cpu.Memory.Read(context.Address)))
+	}
 }
 
 func context(cpu *CPU, opcode byte) *InstructionContext {
@@ -142,32 +152,32 @@ func context(cpu *CPU, opcode byte) *InstructionContext {
 		address = cpu.PC + 1
 	case Accumulator:
 	case ZeroPage:
-		address = uint16(cpu.Memory[cpu.PC+1]) & 0x00FF
+		address = uint16(cpu.Memory.Read(cpu.PC+1)) & 0x00FF
 	case ZeroPageX:
-		address = uint16(cpu.Memory[cpu.PC+1]+cpu.X) & 0x00FF
+		address = uint16(cpu.Memory.Read(cpu.PC+1)+cpu.X) & 0x00FF
 	case ZeroPageY:
-		address = uint16(cpu.Memory[cpu.PC+1]+cpu.Y) & 0x00FF
+		address = uint16(cpu.Memory.Read(cpu.PC+1)+cpu.Y) & 0x00FF
 	case Absolute:
-		address = uint16(cpu.Memory[cpu.PC+2])<<8 | uint16(cpu.Memory[cpu.PC+1])
+		address = uint16(cpu.Memory.Read(cpu.PC+2))<<8 | uint16(cpu.Memory.Read(cpu.PC+1))
 	case AbsoluteX:
-		address = (uint16(cpu.Memory[cpu.PC+2])<<8 | uint16(cpu.Memory[cpu.PC+1])) + uint16(cpu.X)
+		address = (uint16(cpu.Memory.Read(cpu.PC+2))<<8 | uint16(cpu.Memory.Read(cpu.PC+1))) + uint16(cpu.X)
 		if (address & 0x00FF) < uint16(cpu.X) {
 			pageCrossed = true
 		}
 	case AbsoluteY:
-		address = (uint16(cpu.Memory[cpu.PC+2])<<8 | uint16(cpu.Memory[cpu.PC+1])) + uint16(cpu.Y)
+		address = (uint16(cpu.Memory.Read(cpu.PC+2))<<8 | uint16(cpu.Memory.Read(cpu.PC+1))) + uint16(cpu.Y)
 		if (address & 0x00FF) < uint16(cpu.Y) {
 			pageCrossed = true
 		}
 	case IndexedIndirect:
-		intermediateAddress := (uint8(cpu.Memory[cpu.PC+1]) + cpu.X)
-		lo := cpu.Memory[intermediateAddress]
-		hi := cpu.Memory[intermediateAddress+1]
+		intermediateAddress := (uint8(cpu.Memory.Read(cpu.PC+1)) + cpu.X)
+		lo := cpu.Memory.Read(uint16(intermediateAddress))
+		hi := cpu.Memory.Read(uint16(intermediateAddress + 1))
 		address = uint16(hi)<<8 | uint16(lo)
 	case IndirectIndexed:
-		zeroPageAddress := cpu.Memory[cpu.PC+1]
-		lo := cpu.Memory[zeroPageAddress]
-		hi := cpu.Memory[zeroPageAddress+1]
+		zeroPageAddress := cpu.Memory.Read(cpu.PC + 1)
+		lo := cpu.Memory.Read(uint16(zeroPageAddress))
+		hi := cpu.Memory.Read(uint16(zeroPageAddress + 1))
 		intermediateAddress := uint16(hi)<<8 | uint16(lo)
 		address = intermediateAddress + uint16(cpu.Y)
 
@@ -187,9 +197,9 @@ func context(cpu *CPU, opcode byte) *InstructionContext {
 		// JMP target address. A concrete example: If the instruction has the operand $10FF,
 		// it will read the LSB of the JMP address from $10FF, but will read the MSB of the JMP
 		// address from $1000 instead of $1100.
-		intermediateLo := uint16(cpu.Memory[cpu.PC+2])<<8 | uint16(cpu.Memory[cpu.PC+1])
+		intermediateLo := uint16(cpu.Memory.Read(cpu.PC+2))<<8 | uint16(cpu.Memory.Read(cpu.PC+1))
 		intermediateHi := (intermediateLo & 0xFF00) | ((intermediateLo + 1) & 0x00FF) // this is the bug
-		address = uint16(cpu.Memory[intermediateHi])<<8 | uint16(cpu.Memory[intermediateLo])
+		address = uint16(cpu.Memory.Read(intermediateHi))<<8 | uint16(cpu.Memory.Read(intermediateLo))
 	case Implied:
 	}
 
@@ -200,8 +210,9 @@ func context(cpu *CPU, opcode byte) *InstructionContext {
 	}
 }
 
-func NewCPU() *CPU {
+func NewCPU(memory Memory) *CPU {
 	return &CPU{
+		Memory: memory,
 		PC:     0x00,
 		SP:     0xFD,
 		A:      0x00,

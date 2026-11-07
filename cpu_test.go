@@ -4,97 +4,113 @@ import (
 	"testing"
 )
 
+// flatMemory is a plain 64KB address space with no mirroring or mapping,
+// so tests can put opcodes and operands at any address.
+type flatMemory [0x10000]byte
+
+func (m *flatMemory) Read(address uint16) byte {
+	return m[address]
+}
+
+func (m *flatMemory) Write(address uint16, value byte) {
+	m[address] = value
+}
+
+func newTestCPU() *CPU {
+	return NewCPU(&flatMemory{})
+}
+
 type CpuTestHarness struct {
 	Cpu    *CPU
 	Opcode byte
 }
 
 func (h *CpuTestHarness) SetupAccumulator() {
-	h.Cpu.Memory[0] = h.Opcode
+	h.Cpu.Memory.Write(0, h.Opcode)
 	h.Cpu.A = 0x08
 }
 
 func (h *CpuTestHarness) SetupZeroPage() {
-	h.Cpu.Memory[0] = h.Opcode
-	h.Cpu.Memory[1] = 0x17
-	h.Cpu.Memory[0x17] = 0x07
+	h.Cpu.Memory.Write(0, h.Opcode)
+	h.Cpu.Memory.Write(1, 0x17)
+	h.Cpu.Memory.Write(0x17, 0x07)
 }
 
 func (h *CpuTestHarness) SetupZeroPageX() {
 	h.Cpu.X = 0x0F
-	h.Cpu.Memory[0] = h.Opcode
-	h.Cpu.Memory[1] = 0x80
-	h.Cpu.Memory[0x8F] = 0x07
+	h.Cpu.Memory.Write(0, h.Opcode)
+	h.Cpu.Memory.Write(1, 0x80)
+	h.Cpu.Memory.Write(0x8F, 0x07)
 }
 
 func (h *CpuTestHarness) SetupZeroPageY() {
 	h.Cpu.Y = 0x0F
-	h.Cpu.Memory[0] = h.Opcode
-	h.Cpu.Memory[1] = 0x80
-	h.Cpu.Memory[0x8F] = 0x07
+	h.Cpu.Memory.Write(0, h.Opcode)
+	h.Cpu.Memory.Write(1, 0x80)
+	h.Cpu.Memory.Write(0x8F, 0x07)
 }
 
 func (h *CpuTestHarness) SetupAbsolute() {
-	h.Cpu.Memory[0] = h.Opcode
-	h.Cpu.Memory[1] = 0x80
-	h.Cpu.Memory[2] = 0x80
-	h.Cpu.Memory[0x8080] = 0x07
+	h.Cpu.Memory.Write(0, h.Opcode)
+	h.Cpu.Memory.Write(1, 0x80)
+	h.Cpu.Memory.Write(2, 0x80)
+	h.Cpu.Memory.Write(0x8080, 0x07)
 }
 
 func (h *CpuTestHarness) SetupAbsoluteX() {
 	h.Cpu.X = 0x01
-	h.Cpu.Memory[0] = h.Opcode
-	h.Cpu.Memory[1] = 0x80
-	h.Cpu.Memory[2] = 0xFF
-	h.Cpu.Memory[0xFF81] = 0x07
+	h.Cpu.Memory.Write(0, h.Opcode)
+	h.Cpu.Memory.Write(1, 0x80)
+	h.Cpu.Memory.Write(2, 0xFF)
+	h.Cpu.Memory.Write(0xFF81, 0x07)
 }
 
 func (h *CpuTestHarness) SetupAbsoluteXPageCross() {
 	h.Cpu.X = 0x01
-	h.Cpu.Memory[0] = h.Opcode
-	h.Cpu.Memory[1] = 0xFF
-	h.Cpu.Memory[2] = 0xF0
-	h.Cpu.Memory[0xF100] = 0x07
+	h.Cpu.Memory.Write(0, h.Opcode)
+	h.Cpu.Memory.Write(1, 0xFF)
+	h.Cpu.Memory.Write(2, 0xF0)
+	h.Cpu.Memory.Write(0xF100, 0x07)
 }
 
 func (h *CpuTestHarness) SetupAbsoluteY() {
 	h.Cpu.Y = 0x01
-	h.Cpu.Memory[0] = h.Opcode
-	h.Cpu.Memory[1] = 0x80
-	h.Cpu.Memory[2] = 0xFF
-	h.Cpu.Memory[0xFF81] = 0x07
+	h.Cpu.Memory.Write(0, h.Opcode)
+	h.Cpu.Memory.Write(1, 0x80)
+	h.Cpu.Memory.Write(2, 0xFF)
+	h.Cpu.Memory.Write(0xFF81, 0x07)
 }
 
 func (h *CpuTestHarness) SetupAbsoluteYPageCross() {
 	h.Cpu.Y = 0x01
-	h.Cpu.Memory[0] = h.Opcode
-	h.Cpu.Memory[1] = 0xFF
-	h.Cpu.Memory[2] = 0xF0
-	h.Cpu.Memory[0xF100] = 0x07
+	h.Cpu.Memory.Write(0, h.Opcode)
+	h.Cpu.Memory.Write(1, 0xFF)
+	h.Cpu.Memory.Write(2, 0xF0)
+	h.Cpu.Memory.Write(0xF100, 0x07)
 }
 
 func (h *CpuTestHarness) SetupIndexedIndirect() {
 	h.Cpu.X = 0x01
-	h.Cpu.Memory[0] = h.Opcode
-	h.Cpu.Memory[1] = 0xFE
-	h.Cpu.Memory[9] = 0x07
-	h.Cpu.Memory[0xFF] = 0x09
+	h.Cpu.Memory.Write(0, h.Opcode)
+	h.Cpu.Memory.Write(1, 0x80)
+	h.Cpu.Memory.Write(9, 0x07)
+	h.Cpu.Memory.Write(0x81, 0x09)
 }
 
 func (h *CpuTestHarness) SetupIndirectIndexed() {
 	h.Cpu.Y = 0x01
-	h.Cpu.Memory[0] = h.Opcode
-	h.Cpu.Memory[1] = 0x02
-	h.Cpu.Memory[2] = 0x05
-	h.Cpu.Memory[6] = 0x07
+	h.Cpu.Memory.Write(0, h.Opcode)
+	h.Cpu.Memory.Write(1, 0x02)
+	h.Cpu.Memory.Write(2, 0x05)
+	h.Cpu.Memory.Write(6, 0x07)
 }
 
 func (h *CpuTestHarness) SetupIndirectIndexedPageCross() {
 	h.Cpu.Y = 0x01
-	h.Cpu.Memory[0] = h.Opcode
-	h.Cpu.Memory[1] = 0x02
-	h.Cpu.Memory[2] = 0xFF
-	h.Cpu.Memory[0x100] = 0x07
+	h.Cpu.Memory.Write(0, h.Opcode)
+	h.Cpu.Memory.Write(1, 0x02)
+	h.Cpu.Memory.Write(2, 0xFF)
+	h.Cpu.Memory.Write(0x100, 0x07)
 }
 
 func (h *CpuTestHarness) Run() {
@@ -102,33 +118,33 @@ func (h *CpuTestHarness) Run() {
 }
 
 func NewCpuTestHarness() *CpuTestHarness {
-	return &CpuTestHarness{Cpu: NewCPU()}
+	return &CpuTestHarness{Cpu: newTestCPU()}
 }
 
 func TestNewCPUSetsSP(t *testing.T) {
-	cpu := NewCPU()
-	if cpu.SP != 0xFF {
+	cpu := newTestCPU()
+	if cpu.SP != 0xFD {
 		t.Error("Stack Pointer not correctly initialized, got", cpu.SP)
 	}
 }
 
 func TestStackPush(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.stackPush(0x17)
 
-	if cpu.Memory[0x1FF] != 0x17 {
+	if cpu.Memory.Read(0x1FD) != 0x17 {
 		t.Error("did not add expected value to top of stack")
 	}
 
-	if cpu.SP != 0xFE {
+	if cpu.SP != 0xFC {
 		t.Error("did not decrement stack pointer")
 	}
 }
 
 func TestStackPop(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.SP = 0xFD
-	cpu.Memory[0x1FE] = 0x50
+	cpu.Memory.Write(0x1FE, 0x50)
 	result := cpu.stackPop()
 
 	if result != 0x50 {
@@ -141,7 +157,7 @@ func TestStackPop(t *testing.T) {
 }
 
 func TestFlagsToByte(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = false
 	cpu.VFlag = true
 	cpu.UFlag = false
@@ -158,10 +174,10 @@ func TestFlagsToByte(t *testing.T) {
 }
 
 func TestANDImmediate(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x01
-	cpu.Memory[0] = 0x29
-	cpu.Memory[1] = 0x01
+	cpu.Memory.Write(0, 0x29)
+	cpu.Memory.Write(1, 0x01)
 	cpu.Exec()
 
 	if cpu.A != 0x01 {
@@ -186,10 +202,10 @@ func TestANDImmediate(t *testing.T) {
 }
 
 func TestANDImmediateZero(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x01
-	cpu.Memory[0] = 0x29
-	cpu.Memory[1] = 0x00
+	cpu.Memory.Write(0, 0x29)
+	cpu.Memory.Write(1, 0x00)
 	cpu.Exec()
 
 	if cpu.A != 0x00 {
@@ -210,11 +226,11 @@ func TestANDImmediateZero(t *testing.T) {
 }
 
 func TestANDZeroPage(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x02
-	cpu.Memory[0] = 0x25
-	cpu.Memory[1] = 0x09
-	cpu.Memory[9] = 0x02
+	cpu.Memory.Write(0, 0x25)
+	cpu.Memory.Write(1, 0x09)
+	cpu.Memory.Write(9, 0x02)
 	cpu.Exec()
 
 	if cpu.A != 0x02 {
@@ -239,12 +255,12 @@ func TestANDZeroPage(t *testing.T) {
 }
 
 func TestANDZeroPageX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x03
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x35
-	cpu.Memory[1] = 0x08
-	cpu.Memory[9] = 0x03
+	cpu.Memory.Write(0, 0x35)
+	cpu.Memory.Write(1, 0x08)
+	cpu.Memory.Write(9, 0x03)
 	cpu.Exec()
 
 	if cpu.A != 0x03 {
@@ -269,12 +285,12 @@ func TestANDZeroPageX(t *testing.T) {
 }
 
 func TestANDZeroPageXWithOverflow(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x03
 	cpu.X = 0xFF // should overflow the result and wraparound
-	cpu.Memory[0] = 0x35
-	cpu.Memory[1] = 0x0A
-	cpu.Memory[9] = 0x03
+	cpu.Memory.Write(0, 0x35)
+	cpu.Memory.Write(1, 0x0A)
+	cpu.Memory.Write(9, 0x03)
 	cpu.Exec()
 
 	if cpu.A != 0x03 {
@@ -299,12 +315,12 @@ func TestANDZeroPageXWithOverflow(t *testing.T) {
 }
 
 func TestANDAbsolute(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x03
-	cpu.Memory[0] = 0x2D
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF01] = 0x03
+	cpu.Memory.Write(0, 0x2D)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF01, 0x03)
 	cpu.Exec()
 
 	if cpu.A != 0x03 {
@@ -329,13 +345,13 @@ func TestANDAbsolute(t *testing.T) {
 }
 
 func TestANDAbsoluteX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x04
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x3D
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF02] = 0x04
+	cpu.Memory.Write(0, 0x3D)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF02, 0x04)
 	cpu.Exec()
 
 	if cpu.A != 0x04 {
@@ -352,13 +368,13 @@ func TestANDAbsoluteX(t *testing.T) {
 }
 
 func TestANDAbsoluteXWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x04
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x3D
-	cpu.Memory[1] = 0xFF
-	cpu.Memory[2] = 0x00
-	cpu.Memory[0x0100] = 0x04
+	cpu.Memory.Write(0, 0x3D)
+	cpu.Memory.Write(1, 0xFF)
+	cpu.Memory.Write(2, 0x00)
+	cpu.Memory.Write(0x0100, 0x04)
 	cpu.Exec()
 
 	if cpu.A != 0x04 {
@@ -371,13 +387,13 @@ func TestANDAbsoluteXWithPageCross(t *testing.T) {
 }
 
 func TestANDAbsoluteY(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x04
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0x39
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF02] = 0x04
+	cpu.Memory.Write(0, 0x39)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF02, 0x04)
 	cpu.Exec()
 
 	if cpu.A != 0x04 {
@@ -394,13 +410,13 @@ func TestANDAbsoluteY(t *testing.T) {
 }
 
 func TestANDAbsoluteYWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0x39
-	cpu.Memory[1] = 0xFF
-	cpu.Memory[2] = 0x00
-	cpu.Memory[0x0100] = 0x05
+	cpu.Memory.Write(0, 0x39)
+	cpu.Memory.Write(1, 0xFF)
+	cpu.Memory.Write(2, 0x00)
+	cpu.Memory.Write(0x0100, 0x05)
 	cpu.Exec()
 
 	if cpu.A != 0x05 {
@@ -413,13 +429,13 @@ func TestANDAbsoluteYWithPageCross(t *testing.T) {
 }
 
 func TestANDAIndexedIndirect(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x21
-	cpu.Memory[1] = 0xFE
-	cpu.Memory[9] = 0x05
-	cpu.Memory[0xFF] = 0x09
+	cpu.Memory.Write(0, 0x21)
+	cpu.Memory.Write(1, 0x80)
+	cpu.Memory.Write(9, 0x05)
+	cpu.Memory.Write(0x81, 0x09)
 	cpu.Exec()
 
 	if cpu.A != 0x05 {
@@ -436,13 +452,13 @@ func TestANDAIndexedIndirect(t *testing.T) {
 }
 
 func TestANDIndexedIndirectWithOverflow(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.X = 0x0B
-	cpu.Memory[0] = 0x21
-	cpu.Memory[1] = 0xFF
-	cpu.Memory[9] = 0x05
-	cpu.Memory[0x0A] = 0x09
+	cpu.Memory.Write(0, 0x21)
+	cpu.Memory.Write(1, 0xFF)
+	cpu.Memory.Write(9, 0x05)
+	cpu.Memory.Write(0x0A, 0x09)
 	cpu.Exec()
 
 	if cpu.A != 0x05 {
@@ -455,13 +471,13 @@ func TestANDIndexedIndirectWithOverflow(t *testing.T) {
 }
 
 func TestANDIndirectIndexed(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0x31
-	cpu.Memory[1] = 0x02
-	cpu.Memory[2] = 0x05
-	cpu.Memory[6] = 0x05
+	cpu.Memory.Write(0, 0x31)
+	cpu.Memory.Write(1, 0x02)
+	cpu.Memory.Write(2, 0x05)
+	cpu.Memory.Write(6, 0x05)
 	cpu.Exec()
 
 	if cpu.A != 0x05 {
@@ -478,13 +494,13 @@ func TestANDIndirectIndexed(t *testing.T) {
 }
 
 func TestANDAIndirectIndexedWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0x31
-	cpu.Memory[1] = 0x02
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0x100] = 0x05
+	cpu.Memory.Write(0, 0x31)
+	cpu.Memory.Write(1, 0x02)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0x100, 0x05)
 	cpu.Exec()
 
 	if cpu.A != 0x05 {
@@ -497,10 +513,10 @@ func TestANDAIndirectIndexedWithPageCross(t *testing.T) {
 }
 
 func TestADCImmediate(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x01
-	cpu.Memory[0] = 0x69
-	cpu.Memory[1] = 0x80
+	cpu.Memory.Write(0, 0x69)
+	cpu.Memory.Write(1, 0x80)
 	cpu.Exec()
 
 	if cpu.A != 0x81 {
@@ -533,11 +549,11 @@ func TestADCImmediate(t *testing.T) {
 }
 
 func TestADCImmediateWithCarryIn(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x00
 	cpu.CFlag = true
-	cpu.Memory[0] = 0x69
-	cpu.Memory[1] = 0x00
+	cpu.Memory.Write(0, 0x69)
+	cpu.Memory.Write(1, 0x00)
 	cpu.Exec()
 
 	if cpu.A != 0x01 {
@@ -550,10 +566,10 @@ func TestADCImmediateWithCarryIn(t *testing.T) {
 }
 
 func TestADCImmediateWithCarryOut(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0xFF
-	cpu.Memory[0] = 0x69
-	cpu.Memory[1] = 0x01
+	cpu.Memory.Write(0, 0x69)
+	cpu.Memory.Write(1, 0x01)
 	cpu.Exec()
 
 	if cpu.A != 0x00 {
@@ -575,10 +591,10 @@ func TestADCImmediateWithCarryOut(t *testing.T) {
 }
 
 func TestADCImmediateWithOverflow(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x7F
-	cpu.Memory[0] = 0x69
-	cpu.Memory[1] = 0x01
+	cpu.Memory.Write(0, 0x69)
+	cpu.Memory.Write(1, 0x01)
 	cpu.Exec()
 
 	if cpu.A != 0x80 {
@@ -591,11 +607,11 @@ func TestADCImmediateWithOverflow(t *testing.T) {
 }
 
 func TestADCZeroPage(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x01
-	cpu.Memory[0] = 0x65
-	cpu.Memory[1] = 0x09
-	cpu.Memory[9] = 0x80
+	cpu.Memory.Write(0, 0x65)
+	cpu.Memory.Write(1, 0x09)
+	cpu.Memory.Write(9, 0x80)
 	cpu.Exec()
 
 	if cpu.A != 0x81 {
@@ -612,12 +628,12 @@ func TestADCZeroPage(t *testing.T) {
 }
 
 func TestADCZeroPageX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x01
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x75
-	cpu.Memory[1] = 0x08
-	cpu.Memory[9] = 0x03
+	cpu.Memory.Write(0, 0x75)
+	cpu.Memory.Write(1, 0x08)
+	cpu.Memory.Write(9, 0x03)
 	cpu.Exec()
 
 	if cpu.A != 0x04 {
@@ -634,12 +650,12 @@ func TestADCZeroPageX(t *testing.T) {
 }
 
 func TestADCAbsolute(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x03
-	cpu.Memory[0] = 0x6D
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF01] = 0x03
+	cpu.Memory.Write(0, 0x6D)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF01, 0x03)
 	cpu.Exec()
 
 	if cpu.A != 0x06 {
@@ -656,13 +672,13 @@ func TestADCAbsolute(t *testing.T) {
 }
 
 func TestADCAbsoluteX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x01
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x7D
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF02] = 0x04
+	cpu.Memory.Write(0, 0x7D)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF02, 0x04)
 	cpu.Exec()
 
 	if cpu.A != 0x05 {
@@ -679,13 +695,13 @@ func TestADCAbsoluteX(t *testing.T) {
 }
 
 func TestADCAbsoluteXWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x04
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x7D
-	cpu.Memory[1] = 0xFF
-	cpu.Memory[2] = 0x00
-	cpu.Memory[0x0100] = 0x04
+	cpu.Memory.Write(0, 0x7D)
+	cpu.Memory.Write(1, 0xFF)
+	cpu.Memory.Write(2, 0x00)
+	cpu.Memory.Write(0x0100, 0x04)
 	cpu.Exec()
 
 	if cpu.A != 0x08 {
@@ -698,13 +714,13 @@ func TestADCAbsoluteXWithPageCross(t *testing.T) {
 }
 
 func TestADCAbsoluteY(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x04
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0x79
-	cpu.Memory[1] = 0xFE
-	cpu.Memory[2] = 0x00
-	cpu.Memory[0xFF] = 0x04
+	cpu.Memory.Write(0, 0x79)
+	cpu.Memory.Write(1, 0xFE)
+	cpu.Memory.Write(2, 0x00)
+	cpu.Memory.Write(0xFF, 0x04)
 	cpu.Exec()
 
 	if cpu.A != 0x08 {
@@ -721,13 +737,13 @@ func TestADCAbsoluteY(t *testing.T) {
 }
 
 func TestADCAbsoluteYWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x04
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0x79
-	cpu.Memory[1] = 0xFF
-	cpu.Memory[2] = 0x00
-	cpu.Memory[0x100] = 0x04
+	cpu.Memory.Write(0, 0x79)
+	cpu.Memory.Write(1, 0xFF)
+	cpu.Memory.Write(2, 0x00)
+	cpu.Memory.Write(0x100, 0x04)
 	cpu.Exec()
 
 	if cpu.A != 0x08 {
@@ -743,14 +759,32 @@ func TestADCAbsoluteYWithPageCross(t *testing.T) {
 	}
 }
 
+func TestIndexedIndirectWrapsInZeroPage(t *testing.T) {
+	// ($FE,X) with X=1 reads the pointer from $FF and $00, not $FF and $100
+	cpu := newTestCPU()
+	cpu.PC = 0x0200
+	cpu.X = 0x01
+	cpu.Memory.Write(0x0200, 0xA1) // LDA (zp,X)
+	cpu.Memory.Write(0x0201, 0xFE)
+	cpu.Memory.Write(0xFF, 0x34)
+	cpu.Memory.Write(0x00, 0x12)
+	cpu.Memory.Write(0x100, 0x99)
+	cpu.Memory.Write(0x1234, 0x07)
+	cpu.Exec()
+
+	if cpu.A != 0x07 {
+		t.Error("did not wrap pointer read within the zero page, got", cpu.A)
+	}
+}
+
 func TestADCIndexedIndirect(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x61
-	cpu.Memory[1] = 0xFE
-	cpu.Memory[9] = 0x05
-	cpu.Memory[0xFF] = 0x09
+	cpu.Memory.Write(0, 0x61)
+	cpu.Memory.Write(1, 0x80)
+	cpu.Memory.Write(9, 0x05)
+	cpu.Memory.Write(0x81, 0x09)
 	cpu.Exec()
 
 	if cpu.A != 0x0A {
@@ -767,13 +801,13 @@ func TestADCIndexedIndirect(t *testing.T) {
 }
 
 func TestADCIndirectIndexed(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0x71
-	cpu.Memory[1] = 0x02
-	cpu.Memory[2] = 0x05
-	cpu.Memory[6] = 0x0A
+	cpu.Memory.Write(0, 0x71)
+	cpu.Memory.Write(1, 0x02)
+	cpu.Memory.Write(2, 0x05)
+	cpu.Memory.Write(6, 0x0A)
 	cpu.Exec()
 
 	if cpu.A != 0x0F {
@@ -790,13 +824,13 @@ func TestADCIndirectIndexed(t *testing.T) {
 }
 
 func TestADCIndirectIndexedWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0x71
-	cpu.Memory[1] = 0x02
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0x100] = 0x05
+	cpu.Memory.Write(0, 0x71)
+	cpu.Memory.Write(1, 0x02)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0x100, 0x05)
 	cpu.Exec()
 
 	if cpu.Cycles != 6 {
@@ -805,9 +839,9 @@ func TestADCIndirectIndexedWithPageCross(t *testing.T) {
 }
 
 func TestASLAccumulator(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x04
-	cpu.Memory[0] = 0x0A
+	cpu.Memory.Write(0, 0x0A)
 	cpu.Exec()
 
 	if cpu.A != 0x08 {
@@ -836,9 +870,9 @@ func TestASLAccumulator(t *testing.T) {
 }
 
 func TestASLAccumulatorWithCarry(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0xC0
-	cpu.Memory[0] = 0x0A
+	cpu.Memory.Write(0, 0x0A)
 	cpu.Exec()
 
 	if cpu.A != 0x80 {
@@ -856,14 +890,14 @@ func TestASLAccumulatorWithCarry(t *testing.T) {
 }
 
 func TestASLZeroPage(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0x06
-	cpu.Memory[1] = 0x09
-	cpu.Memory[9] = 0x02
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0x06)
+	cpu.Memory.Write(1, 0x09)
+	cpu.Memory.Write(9, 0x02)
 	cpu.Exec()
 
-	if cpu.A != 0x04 {
-		t.Error("failed to give correct Accumulator value, got", cpu.A)
+	if cpu.Memory.Read(9) != 0x04 {
+		t.Error("failed to shift memory value, got", cpu.Memory.Read(9))
 	}
 
 	if cpu.Cycles != 5 {
@@ -876,15 +910,15 @@ func TestASLZeroPage(t *testing.T) {
 }
 
 func TestASLZeroPageX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x16
-	cpu.Memory[1] = 0x08
-	cpu.Memory[9] = 0x04
+	cpu.Memory.Write(0, 0x16)
+	cpu.Memory.Write(1, 0x08)
+	cpu.Memory.Write(9, 0x04)
 	cpu.Exec()
 
-	if cpu.A != 0x08 {
-		t.Error("failed to give correct Accumulator value, gave", cpu.A)
+	if cpu.Memory.Read(9) != 0x08 {
+		t.Error("failed to shift memory value, got", cpu.Memory.Read(9))
 	}
 
 	if cpu.Cycles != 6 {
@@ -897,15 +931,15 @@ func TestASLZeroPageX(t *testing.T) {
 }
 
 func TestASLAbsolute(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0x0E
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF01] = 0x07
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0x0E)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF01, 0x07)
 	cpu.Exec()
 
-	if cpu.A != 0x0E {
-		t.Error("failed to give correct Accumulator value, gave", cpu.A)
+	if cpu.Memory.Read(0xFF01) != 0x0E {
+		t.Error("failed to shift memory value, got", cpu.Memory.Read(0xFF01))
 	}
 
 	if cpu.Cycles != 6 {
@@ -918,16 +952,16 @@ func TestASLAbsolute(t *testing.T) {
 }
 
 func TestASLAbsoluteX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x1E
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF02] = 0x04
+	cpu.Memory.Write(0, 0x1E)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF02, 0x04)
 	cpu.Exec()
 
-	if cpu.A != 0x08 {
-		t.Error("failed to give correct Accumulator value, gave", cpu.A)
+	if cpu.Memory.Read(0xFF02) != 0x08 {
+		t.Error("failed to shift memory value, got", cpu.Memory.Read(0xFF02))
 	}
 
 	if cpu.Cycles != 7 {
@@ -940,10 +974,10 @@ func TestASLAbsoluteX(t *testing.T) {
 }
 
 func TestBCC(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.CFlag = false
-	cpu.Memory[0] = 0x90
-	cpu.Memory[1] = 0x10
+	cpu.Memory.Write(0, 0x90)
+	cpu.Memory.Write(1, 0x10)
 	cpu.Exec()
 
 	if cpu.PC != 0x12 {
@@ -956,10 +990,10 @@ func TestBCC(t *testing.T) {
 }
 
 func TestBCCNoBranch(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.CFlag = true
-	cpu.Memory[0] = 0x90
-	cpu.Memory[1] = 0x10
+	cpu.Memory.Write(0, 0x90)
+	cpu.Memory.Write(1, 0x10)
 	cpu.Exec()
 
 	if cpu.PC != 0x2 {
@@ -972,11 +1006,11 @@ func TestBCCNoBranch(t *testing.T) {
 }
 
 func TestBCCNegativeRelativeAddress(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.PC = 0x01
 	cpu.CFlag = false
-	cpu.Memory[1] = 0x90
-	cpu.Memory[2] = 0xFF // -1 in two's complement
+	cpu.Memory.Write(1, 0x90)
+	cpu.Memory.Write(2, 0xFF) // -1 in two's complement
 	cpu.Exec()
 
 	// the reason the expected value is 2 is that the offset specified in a branch instruction
@@ -993,11 +1027,11 @@ func TestBCCNegativeRelativeAddress(t *testing.T) {
 }
 
 func TestBCCWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.CFlag = false
 	cpu.PC = 0xF1
-	cpu.Memory[0xF1] = 0x90
-	cpu.Memory[0xF2] = 0x0F
+	cpu.Memory.Write(0xF1, 0x90)
+	cpu.Memory.Write(0xF2, 0x0F)
 	cpu.Exec()
 
 	if cpu.Cycles != 5 {
@@ -1006,10 +1040,10 @@ func TestBCCWithPageCross(t *testing.T) {
 }
 
 func TestBCS(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.CFlag = true
-	cpu.Memory[0] = 0xB0
-	cpu.Memory[1] = 0x10
+	cpu.Memory.Write(0, 0xB0)
+	cpu.Memory.Write(1, 0x10)
 	cpu.Exec()
 
 	if cpu.PC != 0x12 {
@@ -1022,10 +1056,10 @@ func TestBCS(t *testing.T) {
 }
 
 func TestBCSNoBranch(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.CFlag = false
-	cpu.Memory[0] = 0xB0
-	cpu.Memory[1] = 0x10
+	cpu.Memory.Write(0, 0xB0)
+	cpu.Memory.Write(1, 0x10)
 	cpu.Exec()
 
 	if cpu.PC != 0x2 {
@@ -1038,11 +1072,11 @@ func TestBCSNoBranch(t *testing.T) {
 }
 
 func TestBCSNegativeRelativeAddress(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.CFlag = true
 	cpu.PC = 0x10A
-	cpu.Memory[0x10A] = 0xB0
-	cpu.Memory[0x10B] = 0xF4 // -10
+	cpu.Memory.Write(0x10A, 0xB0)
+	cpu.Memory.Write(0x10B, 0xF4) // -10
 	cpu.Exec()
 
 	if cpu.PC != 0x100 {
@@ -1055,11 +1089,11 @@ func TestBCSNegativeRelativeAddress(t *testing.T) {
 }
 
 func TestBCSWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.CFlag = true
 	cpu.PC = 0xF1
-	cpu.Memory[0xF1] = 0xB0
-	cpu.Memory[0xF2] = 0x0F
+	cpu.Memory.Write(0xF1, 0xB0)
+	cpu.Memory.Write(0xF2, 0x0F)
 	cpu.Exec()
 
 	if cpu.Cycles != 5 {
@@ -1068,10 +1102,10 @@ func TestBCSWithPageCross(t *testing.T) {
 }
 
 func TestBEQ(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
-	cpu.Memory[0] = 0xF0
-	cpu.Memory[1] = 0x10
+	cpu.Memory.Write(0, 0xF0)
+	cpu.Memory.Write(1, 0x10)
 	cpu.Exec()
 
 	if cpu.PC != 0x12 {
@@ -1084,10 +1118,10 @@ func TestBEQ(t *testing.T) {
 }
 
 func TestBEQNoBranch(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
-	cpu.Memory[0] = 0xF0
-	cpu.Memory[1] = 0x10
+	cpu.Memory.Write(0, 0xF0)
+	cpu.Memory.Write(1, 0x10)
 	cpu.Exec()
 
 	if cpu.PC != 0x2 {
@@ -1100,11 +1134,11 @@ func TestBEQNoBranch(t *testing.T) {
 }
 
 func TestBEQWithNegativeRelativeAddress(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
 	cpu.PC = 0x10A
-	cpu.Memory[0x10A] = 0xF0
-	cpu.Memory[0x10B] = 0xF4 // -10
+	cpu.Memory.Write(0x10A, 0xF0)
+	cpu.Memory.Write(0x10B, 0xF4) // -10
 	cpu.Exec()
 
 	if cpu.PC != 0x100 {
@@ -1117,11 +1151,11 @@ func TestBEQWithNegativeRelativeAddress(t *testing.T) {
 }
 
 func TestBEQWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
 	cpu.PC = 0xF1
-	cpu.Memory[0xF1] = 0xF0
-	cpu.Memory[0xF2] = 0x0F
+	cpu.Memory.Write(0xF1, 0xF0)
+	cpu.Memory.Write(0xF2, 0x0F)
 	cpu.Exec()
 
 	if cpu.Cycles != 5 {
@@ -1130,15 +1164,15 @@ func TestBEQWithPageCross(t *testing.T) {
 }
 
 func TestBITZeroPage(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
 	cpu.NFlag = false
 	cpu.VFlag = false
 	cpu.A = 0x00
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0x24
-	cpu.Memory[2] = 0x03
-	cpu.Memory[3] = 0xFF
+	cpu.Memory.Write(1, 0x24)
+	cpu.Memory.Write(2, 0x03)
+	cpu.Memory.Write(3, 0xFF)
 	cpu.Exec()
 
 	if cpu.ZFlag != true {
@@ -1163,15 +1197,15 @@ func TestBITZeroPage(t *testing.T) {
 }
 
 func TestBITZeroPageWithNonZeroValue(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
 	cpu.NFlag = false
 	cpu.VFlag = false
 	cpu.A = 0x01
 	cpu.PC = 0x00
-	cpu.Memory[0] = 0x24
-	cpu.Memory[1] = 0x02
-	cpu.Memory[2] = 0x01
+	cpu.Memory.Write(0, 0x24)
+	cpu.Memory.Write(1, 0x02)
+	cpu.Memory.Write(2, 0x01)
 	cpu.Exec()
 
 	if cpu.ZFlag != false {
@@ -1196,13 +1230,13 @@ func TestBITZeroPageWithNonZeroValue(t *testing.T) {
 }
 
 func TestBITAbsolute(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
 	cpu.A = 0x00
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0x2C
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF01] = 0x01
+	cpu.Memory.Write(1, 0x2C)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF01, 0x01)
 	cpu.Exec()
 
 	if cpu.ZFlag != true {
@@ -1219,10 +1253,10 @@ func TestBITAbsolute(t *testing.T) {
 }
 
 func TestBMI(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = true
-	cpu.Memory[0] = 0x30
-	cpu.Memory[1] = 0x10
+	cpu.Memory.Write(0, 0x30)
+	cpu.Memory.Write(1, 0x10)
 	cpu.Exec()
 
 	if cpu.PC != 0x12 {
@@ -1235,10 +1269,10 @@ func TestBMI(t *testing.T) {
 }
 
 func TestBMINoBranch(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = false
-	cpu.Memory[0] = 0x30
-	cpu.Memory[1] = 0x10
+	cpu.Memory.Write(0, 0x30)
+	cpu.Memory.Write(1, 0x10)
 	cpu.Exec()
 
 	if cpu.PC != 0x02 {
@@ -1251,11 +1285,11 @@ func TestBMINoBranch(t *testing.T) {
 }
 
 func TestBMIWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = true
 	cpu.PC = 0xF1
-	cpu.Memory[0xF1] = 0x30
-	cpu.Memory[0xF2] = 0x0F
+	cpu.Memory.Write(0xF1, 0x30)
+	cpu.Memory.Write(0xF2, 0x0F)
 	cpu.Exec()
 
 	if cpu.Cycles != 5 {
@@ -1264,10 +1298,10 @@ func TestBMIWithPageCross(t *testing.T) {
 }
 
 func TestBNE(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
-	cpu.Memory[0] = 0xD0
-	cpu.Memory[1] = 0x0F
+	cpu.Memory.Write(0, 0xD0)
+	cpu.Memory.Write(1, 0x0F)
 	cpu.Exec()
 
 	if cpu.PC != 0x11 {
@@ -1280,10 +1314,10 @@ func TestBNE(t *testing.T) {
 }
 
 func TestBNENoBranch(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
-	cpu.Memory[0] = 0xD0
-	cpu.Memory[1] = 0x10
+	cpu.Memory.Write(0, 0xD0)
+	cpu.Memory.Write(1, 0x10)
 	cpu.Exec()
 
 	if cpu.PC != 0x02 {
@@ -1296,11 +1330,11 @@ func TestBNENoBranch(t *testing.T) {
 }
 
 func TestBNEWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
 	cpu.PC = 0xF1
-	cpu.Memory[0xF1] = 0xD0
-	cpu.Memory[0xF2] = 0x0F
+	cpu.Memory.Write(0xF1, 0xD0)
+	cpu.Memory.Write(0xF2, 0x0F)
 	cpu.Exec()
 
 	if cpu.PC != 0x102 {
@@ -1313,11 +1347,11 @@ func TestBNEWithPageCross(t *testing.T) {
 }
 
 func TestBNEWithNegativeRelativeAddress(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
 	cpu.PC = 0x10A
-	cpu.Memory[0x10A] = 0xD0
-	cpu.Memory[0x10B] = 0xF4 // -10
+	cpu.Memory.Write(0x10A, 0xD0)
+	cpu.Memory.Write(0x10B, 0xF4) // -10
 	cpu.Exec()
 
 	if cpu.PC != 0x100 {
@@ -1330,10 +1364,10 @@ func TestBNEWithNegativeRelativeAddress(t *testing.T) {
 }
 
 func TestBPL(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = false
-	cpu.Memory[0] = 0x10
-	cpu.Memory[1] = 0x0F
+	cpu.Memory.Write(0, 0x10)
+	cpu.Memory.Write(1, 0x0F)
 	cpu.Exec()
 
 	if cpu.PC != 0x11 {
@@ -1346,10 +1380,10 @@ func TestBPL(t *testing.T) {
 }
 
 func TestBPLNoBranch(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = true
-	cpu.Memory[0] = 0x10
-	cpu.Memory[1] = 0x10
+	cpu.Memory.Write(0, 0x10)
+	cpu.Memory.Write(1, 0x10)
 	cpu.Exec()
 
 	if cpu.PC != 0x02 {
@@ -1362,11 +1396,11 @@ func TestBPLNoBranch(t *testing.T) {
 }
 
 func TestBPLWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = false
 	cpu.PC = 0xF1
-	cpu.Memory[0xF1] = 0x10
-	cpu.Memory[0xF2] = 0x0F
+	cpu.Memory.Write(0xF1, 0x10)
+	cpu.Memory.Write(0xF2, 0x0F)
 	cpu.Exec()
 
 	if cpu.PC != 0x102 {
@@ -1379,11 +1413,11 @@ func TestBPLWithPageCross(t *testing.T) {
 }
 
 func TestBPLWithNegativeRelativeAddress(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = false
 	cpu.PC = 0x10A
-	cpu.Memory[0x10A] = 0x10
-	cpu.Memory[0x10B] = 0xF4 // -10
+	cpu.Memory.Write(0x10A, 0x10)
+	cpu.Memory.Write(0x10B, 0xF4) // -10
 	cpu.Exec()
 
 	if cpu.PC != 0x100 {
@@ -1396,10 +1430,10 @@ func TestBPLWithNegativeRelativeAddress(t *testing.T) {
 }
 
 func TestBVC(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.VFlag = false
-	cpu.Memory[0] = 0x50
-	cpu.Memory[1] = 0x0F
+	cpu.Memory.Write(0, 0x50)
+	cpu.Memory.Write(1, 0x0F)
 	cpu.Exec()
 
 	if cpu.PC != 0x11 {
@@ -1412,10 +1446,10 @@ func TestBVC(t *testing.T) {
 }
 
 func TestBVCNoBranch(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.VFlag = true
-	cpu.Memory[0] = 0x50
-	cpu.Memory[1] = 0x50
+	cpu.Memory.Write(0, 0x50)
+	cpu.Memory.Write(1, 0x50)
 	cpu.Exec()
 
 	if cpu.PC != 0x02 {
@@ -1428,11 +1462,11 @@ func TestBVCNoBranch(t *testing.T) {
 }
 
 func TestBVCWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.VFlag = false
 	cpu.PC = 0xF1
-	cpu.Memory[0xF1] = 0x50
-	cpu.Memory[0xF2] = 0x0F
+	cpu.Memory.Write(0xF1, 0x50)
+	cpu.Memory.Write(0xF2, 0x0F)
 	cpu.Exec()
 
 	if cpu.PC != 0x102 {
@@ -1445,11 +1479,11 @@ func TestBVCWithPageCross(t *testing.T) {
 }
 
 func TestBVCWithNegativeRelativeAddress(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.VFlag = false
 	cpu.PC = 0x50A
-	cpu.Memory[0x50A] = 0x10
-	cpu.Memory[0x50B] = 0xF4 // -10
+	cpu.Memory.Write(0x50A, 0x10)
+	cpu.Memory.Write(0x50B, 0xF4) // -10
 	cpu.Exec()
 
 	if cpu.PC != 0x500 {
@@ -1462,10 +1496,10 @@ func TestBVCWithNegativeRelativeAddress(t *testing.T) {
 }
 
 func TestBVS(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.VFlag = true
-	cpu.Memory[0] = 0x70
-	cpu.Memory[1] = 0x0F
+	cpu.Memory.Write(0, 0x70)
+	cpu.Memory.Write(1, 0x0F)
 	cpu.Exec()
 
 	if cpu.PC != 0x11 {
@@ -1478,10 +1512,10 @@ func TestBVS(t *testing.T) {
 }
 
 func TestBVSNoBranch(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.VFlag = false
-	cpu.Memory[0] = 0x70
-	cpu.Memory[1] = 0x50
+	cpu.Memory.Write(0, 0x70)
+	cpu.Memory.Write(1, 0x50)
 	cpu.Exec()
 
 	if cpu.PC != 0x02 {
@@ -1494,11 +1528,11 @@ func TestBVSNoBranch(t *testing.T) {
 }
 
 func TestBVSWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.VFlag = true
 	cpu.PC = 0xF1
-	cpu.Memory[0xF1] = 0x70
-	cpu.Memory[0xF2] = 0x0F
+	cpu.Memory.Write(0xF1, 0x70)
+	cpu.Memory.Write(0xF2, 0x0F)
 	cpu.Exec()
 
 	if cpu.PC != 0x102 {
@@ -1511,11 +1545,11 @@ func TestBVSWithPageCross(t *testing.T) {
 }
 
 func TestBVSWithNegativeRelativeAddress(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.VFlag = true
 	cpu.PC = 0x50A
-	cpu.Memory[0x50A] = 0x70
-	cpu.Memory[0x50B] = 0xF4 // -10
+	cpu.Memory.Write(0x50A, 0x70)
+	cpu.Memory.Write(0x50B, 0xF4) // -10
 	cpu.Exec()
 
 	if cpu.PC != 0x500 {
@@ -1528,9 +1562,9 @@ func TestBVSWithNegativeRelativeAddress(t *testing.T) {
 }
 
 func TestBRK(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0xFFFE] = 0x0A
-	cpu.Memory[0xFFFF] = 0x02
+	cpu := newTestCPU()
+	cpu.Memory.Write(0xFFFE, 0x0A)
+	cpu.Memory.Write(0xFFFF, 0x02)
 	cpu.PC = 0x00
 	cpu.Exec()
 
@@ -1538,8 +1572,12 @@ func TestBRK(t *testing.T) {
 		t.Error("did not correctly update PC, got", cpu.PC)
 	}
 
-	if cpu.BFlag != true {
-		t.Error("did not correctly set Break flag")
+	if cpu.stackPop() != 0x30 {
+		t.Error("did not push status with B flag set")
+	}
+
+	if cpu.IFlag != true {
+		t.Error("did not set interrupt disable flag")
 	}
 
 	if cpu.Cycles != 7 {
@@ -1548,10 +1586,10 @@ func TestBRK(t *testing.T) {
 }
 
 func TestCLC(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.CFlag = true
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0x18
+	cpu.Memory.Write(1, 0x18)
 	cpu.Exec()
 
 	if cpu.CFlag != false {
@@ -1560,10 +1598,10 @@ func TestCLC(t *testing.T) {
 }
 
 func TestCLCFlagUnset(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.CFlag = false
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0x18
+	cpu.Memory.Write(1, 0x18)
 	cpu.Exec()
 
 	if cpu.CFlag != false {
@@ -1572,10 +1610,10 @@ func TestCLCFlagUnset(t *testing.T) {
 }
 
 func TestCLI(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.IFlag = true
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0x58
+	cpu.Memory.Write(1, 0x58)
 	cpu.Exec()
 
 	if cpu.CFlag != false {
@@ -1584,10 +1622,10 @@ func TestCLI(t *testing.T) {
 }
 
 func TestCLIFlagUnset(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.IFlag = false
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0x58
+	cpu.Memory.Write(1, 0x58)
 	cpu.Exec()
 
 	if cpu.CFlag != false {
@@ -1596,10 +1634,10 @@ func TestCLIFlagUnset(t *testing.T) {
 }
 
 func TestCLV(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.VFlag = true
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0xB8
+	cpu.Memory.Write(1, 0xB8)
 	cpu.Exec()
 
 	if cpu.CFlag != false {
@@ -1608,10 +1646,10 @@ func TestCLV(t *testing.T) {
 }
 
 func TestCLVFlagUnset(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.VFlag = false
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0xB8
+	cpu.Memory.Write(1, 0xB8)
 	cpu.Exec()
 
 	if cpu.CFlag != false {
@@ -1620,14 +1658,14 @@ func TestCLVFlagUnset(t *testing.T) {
 }
 
 func TestCMPImmediate(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
 	cpu.NFlag = false
 	cpu.CFlag = false
 	cpu.A = 0x02
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0xC9
-	cpu.Memory[2] = 0x01
+	cpu.Memory.Write(1, 0xC9)
+	cpu.Memory.Write(2, 0x01)
 	cpu.Exec()
 
 	if cpu.CFlag != true {
@@ -1652,14 +1690,14 @@ func TestCMPImmediate(t *testing.T) {
 }
 
 func TestCMPImmediateWithEqualInput(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
 	cpu.NFlag = false
 	cpu.CFlag = false
 	cpu.A = 0x01
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0xC9
-	cpu.Memory[2] = 0x01
+	cpu.Memory.Write(1, 0xC9)
+	cpu.Memory.Write(2, 0x01)
 	cpu.Exec()
 
 	if cpu.CFlag != true {
@@ -1676,14 +1714,14 @@ func TestCMPImmediateWithEqualInput(t *testing.T) {
 }
 
 func TestCMPImmediateWithOperandGreater(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
 	cpu.NFlag = false
 	cpu.CFlag = false
 	cpu.A = 0x01
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0xC9
-	cpu.Memory[2] = 0x02
+	cpu.Memory.Write(1, 0xC9)
+	cpu.Memory.Write(2, 0x02)
 	cpu.Exec()
 
 	if cpu.CFlag != false {
@@ -1701,15 +1739,15 @@ func TestCMPImmediateWithOperandGreater(t *testing.T) {
 }
 
 func TestCMPZeroPage(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
 	cpu.NFlag = false
 	cpu.CFlag = false
 	cpu.A = 0x01
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0xC5
-	cpu.Memory[2] = 0x09
-	cpu.Memory[9] = 0x02
+	cpu.Memory.Write(1, 0xC5)
+	cpu.Memory.Write(2, 0x09)
+	cpu.Memory.Write(9, 0x02)
 	cpu.Exec()
 
 	if cpu.CFlag != false {
@@ -1726,12 +1764,12 @@ func TestCMPZeroPage(t *testing.T) {
 }
 
 func TestCMPZeroPageX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x03
 	cpu.X = 0x01
-	cpu.Memory[0] = 0xD5
-	cpu.Memory[1] = 0x08
-	cpu.Memory[9] = 0x03
+	cpu.Memory.Write(0, 0xD5)
+	cpu.Memory.Write(1, 0x08)
+	cpu.Memory.Write(9, 0x03)
 	cpu.Exec()
 
 	if cpu.ZFlag != true {
@@ -1752,12 +1790,12 @@ func TestCMPZeroPageX(t *testing.T) {
 }
 
 func TestCMPAbsolute(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
-	cpu.Memory[0] = 0xCD
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF01] = 0x03
+	cpu.Memory.Write(0, 0xCD)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF01, 0x03)
 	cpu.Exec()
 
 	if cpu.ZFlag != false {
@@ -1782,13 +1820,13 @@ func TestCMPAbsolute(t *testing.T) {
 }
 
 func TestCMPAbsoluteX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.X = 0x05
-	cpu.Memory[0] = 0xDD
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF06] = 0x06
+	cpu.Memory.Write(0, 0xDD)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF06, 0x06)
 	cpu.Exec()
 
 	if cpu.ZFlag != false {
@@ -1813,13 +1851,13 @@ func TestCMPAbsoluteX(t *testing.T) {
 }
 
 func TestCMPAbsoluteXWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.X = 0xFF
-	cpu.Memory[0] = 0xDD
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFE
-	cpu.Memory[0xFF00] = 0x0F
+	cpu.Memory.Write(0, 0xDD)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFE)
+	cpu.Memory.Write(0xFF00, 0x0F)
 	cpu.Exec()
 
 	if cpu.NFlag != true {
@@ -1836,13 +1874,13 @@ func TestCMPAbsoluteXWithPageCross(t *testing.T) {
 }
 
 func TestCMPAbsoluteY(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.Y = 0x05
-	cpu.Memory[0] = 0xD9
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF06] = 0x06
+	cpu.Memory.Write(0, 0xD9)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF06, 0x06)
 	cpu.Exec()
 
 	if cpu.ZFlag != false {
@@ -1867,13 +1905,13 @@ func TestCMPAbsoluteY(t *testing.T) {
 }
 
 func TestCMPAbsoluteYWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.Y = 0xFF
-	cpu.Memory[0] = 0xD9
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFE
-	cpu.Memory[0xFF00] = 0x0F
+	cpu.Memory.Write(0, 0xD9)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFE)
+	cpu.Memory.Write(0xFF00, 0x0F)
 	cpu.Exec()
 
 	if cpu.NFlag != true {
@@ -1890,13 +1928,13 @@ func TestCMPAbsoluteYWithPageCross(t *testing.T) {
 }
 
 func TestCMPIndexedIndirect(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.X = 0x01
-	cpu.Memory[0] = 0xC1
-	cpu.Memory[1] = 0xFE
-	cpu.Memory[9] = 0x06
-	cpu.Memory[0xFF] = 0x09
+	cpu.Memory.Write(0, 0xC1)
+	cpu.Memory.Write(1, 0x80)
+	cpu.Memory.Write(9, 0x06)
+	cpu.Memory.Write(0x81, 0x09)
 	cpu.Exec()
 
 	if cpu.NFlag != true {
@@ -1913,13 +1951,13 @@ func TestCMPIndexedIndirect(t *testing.T) {
 }
 
 func TestCMPIndexedIndirectWithOverflow(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.X = 0x0B
-	cpu.Memory[0] = 0xC1
-	cpu.Memory[1] = 0xFF
-	cpu.Memory[9] = 0x06
-	cpu.Memory[0x0A] = 0x09
+	cpu.Memory.Write(0, 0xC1)
+	cpu.Memory.Write(1, 0xFF)
+	cpu.Memory.Write(9, 0x06)
+	cpu.Memory.Write(0x0A, 0x09)
 	cpu.Exec()
 
 	if cpu.NFlag != true {
@@ -1936,13 +1974,13 @@ func TestCMPIndexedIndirectWithOverflow(t *testing.T) {
 }
 
 func TestCMPIndirectIndexed(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0xD1
-	cpu.Memory[1] = 0x02
-	cpu.Memory[2] = 0x05
-	cpu.Memory[6] = 0x06
+	cpu.Memory.Write(0, 0xD1)
+	cpu.Memory.Write(1, 0x02)
+	cpu.Memory.Write(2, 0x05)
+	cpu.Memory.Write(6, 0x06)
 	cpu.Exec()
 
 	if cpu.NFlag != true {
@@ -1959,13 +1997,13 @@ func TestCMPIndirectIndexed(t *testing.T) {
 }
 
 func TestCMPIndirectIndexedWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0xD1
-	cpu.Memory[1] = 0x02
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0x100] = 0x06
+	cpu.Memory.Write(0, 0xD1)
+	cpu.Memory.Write(1, 0x02)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0x100, 0x06)
 	cpu.Exec()
 
 	if cpu.NFlag != true {
@@ -1982,10 +2020,10 @@ func TestCMPIndirectIndexedWithPageCross(t *testing.T) {
 }
 
 func TestCPXImmediate(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x02
-	cpu.Memory[0] = 0xE0
-	cpu.Memory[1] = 0x01
+	cpu.Memory.Write(0, 0xE0)
+	cpu.Memory.Write(1, 0x01)
 	cpu.Exec()
 
 	if cpu.CFlag != true {
@@ -2010,11 +2048,11 @@ func TestCPXImmediate(t *testing.T) {
 }
 
 func TestCPXImmediateWithEqualInput(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x01
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0xE0
-	cpu.Memory[2] = 0x01
+	cpu.Memory.Write(1, 0xE0)
+	cpu.Memory.Write(2, 0x01)
 	cpu.Exec()
 
 	if cpu.CFlag != true {
@@ -2031,14 +2069,14 @@ func TestCPXImmediateWithEqualInput(t *testing.T) {
 }
 
 func TestCPXImmediateWithOperandGreater(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
 	cpu.NFlag = false
 	cpu.CFlag = false
 	cpu.A = 0x01
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0xE0
-	cpu.Memory[2] = 0x02
+	cpu.Memory.Write(1, 0xE0)
+	cpu.Memory.Write(2, 0x02)
 	cpu.Exec()
 
 	if cpu.CFlag != false {
@@ -2056,11 +2094,11 @@ func TestCPXImmediateWithOperandGreater(t *testing.T) {
 }
 
 func TestCPXZeroPage(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x01
-	cpu.Memory[0] = 0xE4
-	cpu.Memory[1] = 0x09
-	cpu.Memory[9] = 0x02
+	cpu.Memory.Write(0, 0xE4)
+	cpu.Memory.Write(1, 0x09)
+	cpu.Memory.Write(9, 0x02)
 	cpu.Exec()
 
 	if cpu.CFlag != false {
@@ -2077,12 +2115,12 @@ func TestCPXZeroPage(t *testing.T) {
 }
 
 func TestCPXAbsolute(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x05
-	cpu.Memory[0] = 0xEC
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF01] = 0x03
+	cpu.Memory.Write(0, 0xEC)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF01, 0x03)
 	cpu.Exec()
 
 	if cpu.ZFlag != false {
@@ -2107,10 +2145,10 @@ func TestCPXAbsolute(t *testing.T) {
 }
 
 func TestCPYImmediate(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x02
-	cpu.Memory[0] = 0xE0
-	cpu.Memory[1] = 0x01
+	cpu.Memory.Write(0, 0xE0)
+	cpu.Memory.Write(1, 0x01)
 	cpu.Exec()
 
 	if cpu.CFlag != true {
@@ -2135,11 +2173,11 @@ func TestCPYImmediate(t *testing.T) {
 }
 
 func TestCPYImmediateWithEqualInput(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x01
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0xE0
-	cpu.Memory[2] = 0x01
+	cpu.Memory.Write(1, 0xE0)
+	cpu.Memory.Write(2, 0x01)
 	cpu.Exec()
 
 	if cpu.CFlag != true {
@@ -2156,14 +2194,14 @@ func TestCPYImmediateWithEqualInput(t *testing.T) {
 }
 
 func TestCPYImmediateWithOperandGreater(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = false
 	cpu.NFlag = false
 	cpu.CFlag = false
 	cpu.A = 0x01
 	cpu.PC = 0x01
-	cpu.Memory[1] = 0xE0
-	cpu.Memory[2] = 0x02
+	cpu.Memory.Write(1, 0xE0)
+	cpu.Memory.Write(2, 0x02)
 	cpu.Exec()
 
 	if cpu.CFlag != false {
@@ -2181,11 +2219,11 @@ func TestCPYImmediateWithOperandGreater(t *testing.T) {
 }
 
 func TestCPYZeroPage(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x01
-	cpu.Memory[0] = 0xE4
-	cpu.Memory[1] = 0x09
-	cpu.Memory[9] = 0x02
+	cpu.Memory.Write(0, 0xE4)
+	cpu.Memory.Write(1, 0x09)
+	cpu.Memory.Write(9, 0x02)
 	cpu.Exec()
 
 	if cpu.CFlag != false {
@@ -2202,12 +2240,12 @@ func TestCPYZeroPage(t *testing.T) {
 }
 
 func TestCPYAbsolute(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.Y = 0x05
-	cpu.Memory[0] = 0xCC
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF01] = 0x03
+	cpu.Memory.Write(0, 0xCC)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF01, 0x03)
 	cpu.Exec()
 
 	if cpu.ZFlag != false {
@@ -2232,16 +2270,16 @@ func TestCPYAbsolute(t *testing.T) {
 }
 
 func TestDECZeroPage(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
 	cpu.NFlag = true
-	cpu.Memory[0] = 0xC6
-	cpu.Memory[1] = 0x0A
-	cpu.Memory[10] = 0x02
+	cpu.Memory.Write(0, 0xC6)
+	cpu.Memory.Write(1, 0x0A)
+	cpu.Memory.Write(10, 0x02)
 	cpu.Exec()
 
-	if cpu.Memory[10] != 0x01 {
-		t.Error("failed to update memory value correclty, got", cpu.Memory[10])
+	if cpu.Memory.Read(10) != 0x01 {
+		t.Error("failed to update memory value correclty, got", cpu.Memory.Read(10))
 	}
 
 	if cpu.ZFlag != false {
@@ -2262,16 +2300,16 @@ func TestDECZeroPage(t *testing.T) {
 }
 
 func TestDECZeroPageWithNegativeResult(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
 	cpu.NFlag = true
-	cpu.Memory[0] = 0xC6
-	cpu.Memory[1] = 0x0A
-	cpu.Memory[10] = 0x00
+	cpu.Memory.Write(0, 0xC6)
+	cpu.Memory.Write(1, 0x0A)
+	cpu.Memory.Write(10, 0x00)
 	cpu.Exec()
 
-	if cpu.Memory[10] != 0xFF {
-		t.Error("failed to update memory value correclty, got", cpu.Memory[10])
+	if cpu.Memory.Read(10) != 0xFF {
+		t.Error("failed to update memory value correclty, got", cpu.Memory.Read(10))
 	}
 
 	if cpu.ZFlag != false {
@@ -2292,16 +2330,16 @@ func TestDECZeroPageWithNegativeResult(t *testing.T) {
 }
 
 func TestDECZeroPageX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = true
 	cpu.X = 0x1
-	cpu.Memory[0] = 0xD6
-	cpu.Memory[1] = 0x09
-	cpu.Memory[10] = 0x01
+	cpu.Memory.Write(0, 0xD6)
+	cpu.Memory.Write(1, 0x09)
+	cpu.Memory.Write(10, 0x01)
 	cpu.Exec()
 
-	if cpu.Memory[10] != 0x00 {
-		t.Error("failed to update memory value correclty, got", cpu.Memory[10])
+	if cpu.Memory.Read(10) != 0x00 {
+		t.Error("failed to update memory value correclty, got", cpu.Memory.Read(10))
 	}
 
 	if cpu.ZFlag != true {
@@ -2322,17 +2360,17 @@ func TestDECZeroPageX(t *testing.T) {
 }
 
 func TestDECAbsolute(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = true
 	cpu.ZFlag = true
-	cpu.Memory[0] = 0xCE
-	cpu.Memory[1] = 0x09
-	cpu.Memory[2] = 0x09
-	cpu.Memory[0x0909] = 0x02
+	cpu.Memory.Write(0, 0xCE)
+	cpu.Memory.Write(1, 0x09)
+	cpu.Memory.Write(2, 0x09)
+	cpu.Memory.Write(0x0909, 0x02)
 	cpu.Exec()
 
-	if cpu.Memory[0x0909] != 0x01 {
-		t.Error("failed to update memory value correclty, got", cpu.Memory[10])
+	if cpu.Memory.Read(0x0909) != 0x01 {
+		t.Error("failed to update memory value correclty, got", cpu.Memory.Read(10))
 	}
 
 	if cpu.ZFlag != false {
@@ -2353,18 +2391,18 @@ func TestDECAbsolute(t *testing.T) {
 }
 
 func TestDECAbsoluteX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x01
 	cpu.NFlag = true
 	cpu.ZFlag = true
-	cpu.Memory[0] = 0xDE
-	cpu.Memory[1] = 0x09
-	cpu.Memory[2] = 0x09
-	cpu.Memory[0x090A] = 0x02
+	cpu.Memory.Write(0, 0xDE)
+	cpu.Memory.Write(1, 0x09)
+	cpu.Memory.Write(2, 0x09)
+	cpu.Memory.Write(0x090A, 0x02)
 	cpu.Exec()
 
-	if cpu.Memory[0x090A] != 0x01 {
-		t.Error("failed to update memory value correclty, got", cpu.Memory[10])
+	if cpu.Memory.Read(0x090A) != 0x01 {
+		t.Error("failed to update memory value correclty, got", cpu.Memory.Read(10))
 	}
 
 	if cpu.ZFlag != false {
@@ -2385,11 +2423,11 @@ func TestDECAbsoluteX(t *testing.T) {
 }
 
 func TestDEX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x02
 	cpu.NFlag = true
 	cpu.ZFlag = true
-	cpu.Memory[0] = 0xCA
+	cpu.Memory.Write(0, 0xCA)
 	cpu.Exec()
 
 	if cpu.X != 0x01 {
@@ -2414,11 +2452,11 @@ func TestDEX(t *testing.T) {
 }
 
 func TestDEY(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.Y = 0x02
 	cpu.NFlag = true
 	cpu.ZFlag = true
-	cpu.Memory[0] = 0x88
+	cpu.Memory.Write(0, 0x88)
 	cpu.Exec()
 
 	if cpu.Y != 0x01 {
@@ -2443,12 +2481,12 @@ func TestDEY(t *testing.T) {
 }
 
 func TestEORImmediate(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
 	cpu.NFlag = true
 	cpu.A = 0x06
-	cpu.Memory[0] = 0x49
-	cpu.Memory[1] = 0x05
+	cpu.Memory.Write(0, 0x49)
+	cpu.Memory.Write(1, 0x05)
 	cpu.Exec()
 
 	if cpu.A != 0x03 {
@@ -2473,11 +2511,11 @@ func TestEORImmediate(t *testing.T) {
 }
 
 func TestEORZeroPage(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x00
-	cpu.Memory[0] = 0x45
-	cpu.Memory[1] = 0x05
-	cpu.Memory[5] = 0x00
+	cpu.Memory.Write(0, 0x45)
+	cpu.Memory.Write(1, 0x05)
+	cpu.Memory.Write(5, 0x00)
 	cpu.Exec()
 
 	if cpu.A != 0x00 {
@@ -2498,12 +2536,12 @@ func TestEORZeroPage(t *testing.T) {
 }
 
 func TestEORZeroPageX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x80
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x55
-	cpu.Memory[1] = 0x04
-	cpu.Memory[5] = 0x01
+	cpu.Memory.Write(0, 0x55)
+	cpu.Memory.Write(1, 0x04)
+	cpu.Memory.Write(5, 0x01)
 	cpu.Exec()
 
 	if cpu.A != 0x81 {
@@ -2524,12 +2562,12 @@ func TestEORZeroPageX(t *testing.T) {
 }
 
 func TestEORAbsolute(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x03
-	cpu.Memory[0] = 0x4D
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF01] = 0x00
+	cpu.Memory.Write(0, 0x4D)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF01, 0x00)
 	cpu.Exec()
 
 	if cpu.A != 0x03 {
@@ -2546,13 +2584,13 @@ func TestEORAbsolute(t *testing.T) {
 }
 
 func TestEORAbsoluteX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x04
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x5D
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF02] = 0x01
+	cpu.Memory.Write(0, 0x5D)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF02, 0x01)
 	cpu.Exec()
 
 	if cpu.A != 0x05 {
@@ -2569,13 +2607,13 @@ func TestEORAbsoluteX(t *testing.T) {
 }
 
 func TestEORAbsoluteXWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x04
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x5D
-	cpu.Memory[1] = 0xFF
-	cpu.Memory[2] = 0x00
-	cpu.Memory[0x0100] = 0x01
+	cpu.Memory.Write(0, 0x5D)
+	cpu.Memory.Write(1, 0xFF)
+	cpu.Memory.Write(2, 0x00)
+	cpu.Memory.Write(0x0100, 0x01)
 	cpu.Exec()
 
 	if cpu.A != 0x05 {
@@ -2588,13 +2626,13 @@ func TestEORAbsoluteXWithPageCross(t *testing.T) {
 }
 
 func TestEORAbsoluteY(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x04
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0x59
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0xFF02] = 0x01
+	cpu.Memory.Write(0, 0x59)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0xFF02, 0x01)
 	cpu.Exec()
 
 	if cpu.A != 0x05 {
@@ -2611,13 +2649,13 @@ func TestEORAbsoluteY(t *testing.T) {
 }
 
 func TestEORAbsoluteYWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x04
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0x59
-	cpu.Memory[1] = 0xFF
-	cpu.Memory[2] = 0x00
-	cpu.Memory[0x0100] = 0x01
+	cpu.Memory.Write(0, 0x59)
+	cpu.Memory.Write(1, 0xFF)
+	cpu.Memory.Write(2, 0x00)
+	cpu.Memory.Write(0x0100, 0x01)
 	cpu.Exec()
 
 	if cpu.A != 0x05 {
@@ -2630,13 +2668,13 @@ func TestEORAbsoluteYWithPageCross(t *testing.T) {
 }
 
 func TestEORIndexedIndirect(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.X = 0x01
-	cpu.Memory[0] = 0x41
-	cpu.Memory[1] = 0xFE
-	cpu.Memory[9] = 0x01
-	cpu.Memory[0xFF] = 0x09
+	cpu.Memory.Write(0, 0x41)
+	cpu.Memory.Write(1, 0x80)
+	cpu.Memory.Write(9, 0x01)
+	cpu.Memory.Write(0x81, 0x09)
 	cpu.Exec()
 
 	if cpu.A != 0x04 {
@@ -2653,13 +2691,13 @@ func TestEORIndexedIndirect(t *testing.T) {
 }
 
 func TestEORIndirectIndexed(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x04
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0x51
-	cpu.Memory[1] = 0x02
-	cpu.Memory[2] = 0x05
-	cpu.Memory[6] = 0x05
+	cpu.Memory.Write(0, 0x51)
+	cpu.Memory.Write(1, 0x02)
+	cpu.Memory.Write(2, 0x05)
+	cpu.Memory.Write(6, 0x05)
 	cpu.Exec()
 
 	if cpu.A != 0x01 {
@@ -2676,13 +2714,13 @@ func TestEORIndirectIndexed(t *testing.T) {
 }
 
 func TestEORIndirectIndexedWithPageCross(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x05
 	cpu.Y = 0x01
-	cpu.Memory[0] = 0x51
-	cpu.Memory[1] = 0x02
-	cpu.Memory[2] = 0xFF
-	cpu.Memory[0x100] = 0x01
+	cpu.Memory.Write(0, 0x51)
+	cpu.Memory.Write(1, 0x02)
+	cpu.Memory.Write(2, 0xFF)
+	cpu.Memory.Write(0x100, 0x01)
 	cpu.Exec()
 
 	if cpu.A != 0x04 {
@@ -2695,16 +2733,16 @@ func TestEORIndirectIndexedWithPageCross(t *testing.T) {
 }
 
 func TestINCZeroPage(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
 	cpu.NFlag = true
-	cpu.Memory[0] = 0xE6
-	cpu.Memory[1] = 0x0A
-	cpu.Memory[10] = 0x02
+	cpu.Memory.Write(0, 0xE6)
+	cpu.Memory.Write(1, 0x0A)
+	cpu.Memory.Write(10, 0x02)
 	cpu.Exec()
 
-	if cpu.Memory[10] != 0x03 {
-		t.Error("failed to update memory value correclty, got", cpu.Memory[10])
+	if cpu.Memory.Read(10) != 0x03 {
+		t.Error("failed to update memory value correclty, got", cpu.Memory.Read(10))
 	}
 
 	if cpu.ZFlag != false {
@@ -2725,15 +2763,15 @@ func TestINCZeroPage(t *testing.T) {
 }
 
 func TestINCZeroPageWithNegativeResult(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
-	cpu.Memory[0] = 0xE6
-	cpu.Memory[1] = 0x0A
-	cpu.Memory[10] = 0x7F
+	cpu.Memory.Write(0, 0xE6)
+	cpu.Memory.Write(1, 0x0A)
+	cpu.Memory.Write(10, 0x7F)
 	cpu.Exec()
 
-	if cpu.Memory[10] != 0x80 {
-		t.Error("failed to update memory value correclty, got", cpu.Memory[10])
+	if cpu.Memory.Read(10) != 0x80 {
+		t.Error("failed to update memory value correclty, got", cpu.Memory.Read(10))
 	}
 
 	if cpu.ZFlag != false {
@@ -2754,17 +2792,17 @@ func TestINCZeroPageWithNegativeResult(t *testing.T) {
 }
 
 func TestINCZeroPageX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = true
 	cpu.ZFlag = true
 	cpu.X = 0x1
-	cpu.Memory[0] = 0xF6
-	cpu.Memory[1] = 0x09
-	cpu.Memory[10] = 0x01
+	cpu.Memory.Write(0, 0xF6)
+	cpu.Memory.Write(1, 0x09)
+	cpu.Memory.Write(10, 0x01)
 	cpu.Exec()
 
-	if cpu.Memory[10] != 0x02 {
-		t.Error("failed to update memory value correclty, got", cpu.Memory[10])
+	if cpu.Memory.Read(10) != 0x02 {
+		t.Error("failed to update memory value correclty, got", cpu.Memory.Read(10))
 	}
 
 	if cpu.ZFlag != false {
@@ -2785,17 +2823,17 @@ func TestINCZeroPageX(t *testing.T) {
 }
 
 func TestINCAbsolute(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = true
 	cpu.ZFlag = false
-	cpu.Memory[0] = 0xEE
-	cpu.Memory[1] = 0x09
-	cpu.Memory[2] = 0x09
-	cpu.Memory[0x0909] = 0xFF
+	cpu.Memory.Write(0, 0xEE)
+	cpu.Memory.Write(1, 0x09)
+	cpu.Memory.Write(2, 0x09)
+	cpu.Memory.Write(0x0909, 0xFF)
 	cpu.Exec()
 
-	if cpu.Memory[0x0909] != 0x00 {
-		t.Error("failed to update memory value correclty, got", cpu.Memory[0x0909])
+	if cpu.Memory.Read(0x0909) != 0x00 {
+		t.Error("failed to update memory value correclty, got", cpu.Memory.Read(0x0909))
 	}
 
 	if cpu.ZFlag != true {
@@ -2816,18 +2854,18 @@ func TestINCAbsolute(t *testing.T) {
 }
 
 func TestINCAbsoluteX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x01
 	cpu.NFlag = true
 	cpu.ZFlag = true
-	cpu.Memory[0] = 0xFE
-	cpu.Memory[1] = 0x09
-	cpu.Memory[2] = 0x09
-	cpu.Memory[0x090A] = 0x02
+	cpu.Memory.Write(0, 0xFE)
+	cpu.Memory.Write(1, 0x09)
+	cpu.Memory.Write(2, 0x09)
+	cpu.Memory.Write(0x090A, 0x02)
 	cpu.Exec()
 
-	if cpu.Memory[0x090A] != 0x03 {
-		t.Error("failed to update memory value correclty, got", cpu.Memory[0x090A])
+	if cpu.Memory.Read(0x090A) != 0x03 {
+		t.Error("failed to update memory value correclty, got", cpu.Memory.Read(0x090A))
 	}
 
 	if cpu.ZFlag != false {
@@ -2848,11 +2886,11 @@ func TestINCAbsoluteX(t *testing.T) {
 }
 
 func TestINX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.X = 0x02
 	cpu.NFlag = true
 	cpu.ZFlag = true
-	cpu.Memory[0] = 0xE8
+	cpu.Memory.Write(0, 0xE8)
 	cpu.Exec()
 
 	if cpu.X != 0x03 {
@@ -2877,11 +2915,11 @@ func TestINX(t *testing.T) {
 }
 
 func TestINY(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.Y = 0x02
 	cpu.NFlag = true
 	cpu.ZFlag = true
-	cpu.Memory[0] = 0xC8
+	cpu.Memory.Write(0, 0xC8)
 	cpu.Exec()
 
 	if cpu.Y != 0x03 {
@@ -2906,10 +2944,10 @@ func TestINY(t *testing.T) {
 }
 
 func TestJMPAbsolute(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0x4C
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0x01
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0x4C)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0x01)
 	cpu.Exec()
 
 	if cpu.PC != 0x0101 {
@@ -2922,12 +2960,12 @@ func TestJMPAbsolute(t *testing.T) {
 }
 
 func TestJMPIndirect(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0x6C
-	cpu.Memory[1] = 0x01
-	cpu.Memory[2] = 0x02
-	cpu.Memory[0x0201] = 0x07
-	cpu.Memory[0x0202] = 0x01
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0x6C)
+	cpu.Memory.Write(1, 0x01)
+	cpu.Memory.Write(2, 0x02)
+	cpu.Memory.Write(0x0201, 0x07)
+	cpu.Memory.Write(0x0202, 0x01)
 	cpu.Exec()
 
 	if cpu.PC != 0x0107 {
@@ -2940,12 +2978,12 @@ func TestJMPIndirect(t *testing.T) {
 }
 
 func TestJMPIndirectWithHardwareBug(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0x6C
-	cpu.Memory[1] = 0xFF
-	cpu.Memory[2] = 0x02
-	cpu.Memory[0x02FF] = 0x07
-	cpu.Memory[0x0200] = 0x01
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0x6C)
+	cpu.Memory.Write(1, 0xFF)
+	cpu.Memory.Write(2, 0x02)
+	cpu.Memory.Write(0x02FF, 0x07)
+	cpu.Memory.Write(0x0200, 0x01)
 	cpu.Exec()
 
 	if cpu.PC != 0x0107 {
@@ -2958,10 +2996,10 @@ func TestJMPIndirectWithHardwareBug(t *testing.T) {
 }
 
 func TestJSR(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0x20
-	cpu.Memory[1] = 0x02
-	cpu.Memory[2] = 0x02
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0x20)
+	cpu.Memory.Write(1, 0x02)
+	cpu.Memory.Write(2, 0x02)
 	cpu.Exec()
 
 	if cpu.PC != 0x0202 {
@@ -2979,9 +3017,9 @@ func TestJSR(t *testing.T) {
 }
 
 func TestLDAImmediate(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0xA9
-	cpu.Memory[1] = 0x07
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0xA9)
+	cpu.Memory.Write(1, 0x07)
 	cpu.Exec()
 
 	if cpu.A != 0x07 {
@@ -2998,9 +3036,9 @@ func TestLDAImmediate(t *testing.T) {
 }
 
 func TestLDAImmediateSetsZeroFlag(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0xA9
-	cpu.Memory[1] = 0x00
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0xA9)
+	cpu.Memory.Write(1, 0x00)
 	cpu.Exec()
 
 	if cpu.ZFlag != true {
@@ -3013,9 +3051,9 @@ func TestLDAImmediateSetsZeroFlag(t *testing.T) {
 }
 
 func TestLDAImmediateSetsNegativeFlag(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0xA9
-	cpu.Memory[1] = 0x80
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0xA9)
+	cpu.Memory.Write(1, 0x80)
 	cpu.Exec()
 
 	if cpu.ZFlag != false {
@@ -3210,9 +3248,9 @@ func TestLDAIndirectIndexedWithPageCross(t *testing.T) {
 }
 
 func TestLDXImmediate(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0xA2
-	cpu.Memory[1] = 0x07
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0xA2)
+	cpu.Memory.Write(1, 0x07)
 	cpu.Exec()
 
 	if cpu.X != 0x07 {
@@ -3229,9 +3267,9 @@ func TestLDXImmediate(t *testing.T) {
 }
 
 func TestLDXImmediateSetsZeroFlag(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0xA2
-	cpu.Memory[1] = 0x00
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0xA2)
+	cpu.Memory.Write(1, 0x00)
 	cpu.Exec()
 
 	if cpu.ZFlag != true {
@@ -3244,9 +3282,9 @@ func TestLDXImmediateSetsZeroFlag(t *testing.T) {
 }
 
 func TestLDXImmediateSetsNegativeFlag(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0xA2
-	cpu.Memory[1] = 0x80
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0xA2)
+	cpu.Memory.Write(1, 0x80)
 	cpu.Exec()
 
 	if cpu.ZFlag != false {
@@ -3350,9 +3388,9 @@ func TestLDXAbsoluteYWithPageCross(t *testing.T) {
 }
 
 func TestLDYImmediate(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0xA0
-	cpu.Memory[1] = 0x07
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0xA0)
+	cpu.Memory.Write(1, 0x07)
 	cpu.Exec()
 
 	if cpu.Y != 0x07 {
@@ -3369,9 +3407,9 @@ func TestLDYImmediate(t *testing.T) {
 }
 
 func TestLDYImmediateSetsZeroFlag(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0xA0
-	cpu.Memory[1] = 0x00
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0xA0)
+	cpu.Memory.Write(1, 0x00)
 	cpu.Exec()
 
 	if cpu.ZFlag != true {
@@ -3384,9 +3422,9 @@ func TestLDYImmediateSetsZeroFlag(t *testing.T) {
 }
 
 func TestLDYImmediateSetsNegativeFlag(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0xA0
-	cpu.Memory[1] = 0x80
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0xA0)
+	cpu.Memory.Write(1, 0x80)
 	cpu.Exec()
 
 	if cpu.ZFlag != false {
@@ -3490,11 +3528,11 @@ func TestLDYAbsoluteXWithPageCross(t *testing.T) {
 }
 
 func TestLSRAccumulator(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x08
 	cpu.CFlag = true
 	cpu.NFlag = true
-	cpu.Memory[0] = 0x4A
+	cpu.Memory.Write(0, 0x4A)
 	cpu.Exec()
 
 	if cpu.A != 0x04 {
@@ -3511,9 +3549,9 @@ func TestLSRAccumulator(t *testing.T) {
 }
 
 func TestLSRAccumulatorWithCarry(t *testing.T) {
-	cpu := NewCPU()
-	cpu.A = 0x80
-	cpu.Memory[0] = 0x4A
+	cpu := newTestCPU()
+	cpu.A = 0x81
+	cpu.Memory.Write(0, 0x4A)
 	cpu.Exec()
 
 	if cpu.A != 0x40 {
@@ -3531,8 +3569,8 @@ func TestLSRZeroPage(t *testing.T) {
 	harness.SetupZeroPage()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x17] != 0x03 {
-		t.Error("did not correctly set Memory, got: ", harness.Cpu.Memory[0x17])
+	if harness.Cpu.Memory.Read(0x17) != 0x03 {
+		t.Error("did not correctly set Memory, got: ", harness.Cpu.Memory.Read(0x17))
 	}
 
 	if harness.Cpu.PC != 0x02 {
@@ -3550,8 +3588,8 @@ func TestLSRZeroPageX(t *testing.T) {
 	harness.SetupZeroPageX()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x8F] != 0x03 {
-		t.Error("did not correctly set Memory, got: ", harness.Cpu.Memory[0x8F])
+	if harness.Cpu.Memory.Read(0x8F) != 0x03 {
+		t.Error("did not correctly set Memory, got: ", harness.Cpu.Memory.Read(0x8F))
 	}
 
 	if harness.Cpu.PC != 0x02 {
@@ -3569,8 +3607,8 @@ func TestLSRAbsolute(t *testing.T) {
 	harness.SetupAbsolute()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x8080] != 0x03 {
-		t.Error("did not correctly set Memory, got: ", harness.Cpu.Memory[0x8080])
+	if harness.Cpu.Memory.Read(0x8080) != 0x03 {
+		t.Error("did not correctly set Memory, got: ", harness.Cpu.Memory.Read(0x8080))
 	}
 
 	if harness.Cpu.PC != 0x03 {
@@ -3588,8 +3626,8 @@ func TestLSRAbsoluteX(t *testing.T) {
 	harness.SetupAbsoluteX()
 	harness.Run()
 
-	if harness.Cpu.Memory[0xFF81] != 0x03 {
-		t.Error("did not correctly set Memory, got: ", harness.Cpu.Memory[0xFF81])
+	if harness.Cpu.Memory.Read(0xFF81) != 0x03 {
+		t.Error("did not correctly set Memory, got: ", harness.Cpu.Memory.Read(0xFF81))
 	}
 
 	if harness.Cpu.PC != 0x03 {
@@ -3602,8 +3640,8 @@ func TestLSRAbsoluteX(t *testing.T) {
 }
 
 func TestNOP(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0xEA
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0xEA)
 	cpu.Exec()
 
 	if cpu.PC != 0x01 {
@@ -3616,12 +3654,12 @@ func TestNOP(t *testing.T) {
 }
 
 func TestORAImmediate(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
 	cpu.NFlag = true
 	cpu.A = 0x03
-	cpu.Memory[0] = 0x09
-	cpu.Memory[1] = 0x01
+	cpu.Memory.Write(0, 0x09)
+	cpu.Memory.Write(1, 0x01)
 	cpu.Exec()
 
 	if cpu.A != 0x03 {
@@ -3836,9 +3874,9 @@ func TestORAIndirectIndexedWithPageCross(t *testing.T) {
 }
 
 func TestPHA(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0xD3
-	cpu.Memory[0] = 0x48
+	cpu.Memory.Write(0, 0x48)
 	cpu.Exec()
 
 	stack := cpu.stackPop()
@@ -3857,7 +3895,7 @@ func TestPHA(t *testing.T) {
 }
 
 func TestPHP(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = true
 	cpu.VFlag = true
 	cpu.UFlag = false
@@ -3866,7 +3904,7 @@ func TestPHP(t *testing.T) {
 	cpu.IFlag = true
 	cpu.ZFlag = true
 	cpu.CFlag = true
-	cpu.Memory[0] = 0x08
+	cpu.Memory.Write(0, 0x08)
 	cpu.Exec()
 
 	stack := cpu.stackPop()
@@ -3889,11 +3927,11 @@ func TestPHP(t *testing.T) {
 }
 
 func TestPLA(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.NFlag = true
 	cpu.ZFlag = true
 	cpu.stackPush(0x07)
-	cpu.Memory[0] = 0x68
+	cpu.Memory.Write(0, 0x68)
 	cpu.Exec()
 
 	if cpu.A != 0x07 {
@@ -3910,9 +3948,9 @@ func TestPLA(t *testing.T) {
 }
 
 func TestPLP(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.stackPush(0xFF)
-	cpu.Memory[0] = 0x28
+	cpu.Memory.Write(0, 0x28)
 	cpu.Exec()
 
 	if cpu.PC != 0x01 {
@@ -3990,8 +4028,8 @@ func TestROLZeroPage(t *testing.T) {
 	harness.SetupZeroPage()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x17] != 0x0E {
-		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory[0x17])
+	if harness.Cpu.Memory.Read(0x17) != 0x0E {
+		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory.Read(0x17))
 	}
 
 	if harness.Cpu.PC != 0x02 {
@@ -4009,8 +4047,8 @@ func TestROLZeroPageX(t *testing.T) {
 	harness.SetupZeroPageX()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x8F] != 0x0E {
-		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory[0x8F])
+	if harness.Cpu.Memory.Read(0x8F) != 0x0E {
+		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory.Read(0x8F))
 	}
 
 	if harness.Cpu.PC != 0x02 {
@@ -4028,8 +4066,8 @@ func TestROLAbsolute(t *testing.T) {
 	harness.SetupAbsolute()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x8080] != 0x0E {
-		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory[0x8080])
+	if harness.Cpu.Memory.Read(0x8080) != 0x0E {
+		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory.Read(0x8080))
 	}
 
 	if harness.Cpu.PC != 0x03 {
@@ -4047,8 +4085,8 @@ func TestROLAbsoluteX(t *testing.T) {
 	harness.SetupAbsoluteX()
 	harness.Run()
 
-	if harness.Cpu.Memory[0xFF81] != 0x0E {
-		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory[0xFF81])
+	if harness.Cpu.Memory.Read(0xFF81) != 0x0E {
+		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory.Read(0xFF81))
 	}
 
 	if harness.Cpu.PC != 0x03 {
@@ -4072,7 +4110,7 @@ func TestROR(t *testing.T) {
 		t.Error("did not correctly set Accumulator, got: ", harness.Cpu.A)
 	}
 
-	if harness.Cpu.CFlag != true {
+	if harness.Cpu.CFlag != false {
 		t.Error("did not correctly set CFlag, got: ", harness.Cpu.CFlag)
 	}
 
@@ -4089,14 +4127,52 @@ func TestROR(t *testing.T) {
 	}
 }
 
+func TestRORCarryComesFromBitZero(t *testing.T) {
+	cpu := newTestCPU()
+	cpu.A = 0x01
+	cpu.Memory.Write(0, 0x6A)
+	cpu.Exec()
+
+	if cpu.A != 0x00 {
+		t.Error("did not correctly set Accumulator, got: ", cpu.A)
+	}
+
+	if cpu.CFlag != true {
+		t.Error("did not shift bit 0 into carry")
+	}
+
+	if cpu.ZFlag != true {
+		t.Error("did not set zero flag")
+	}
+}
+
+func TestROLSetsZeroFlag(t *testing.T) {
+	cpu := newTestCPU()
+	cpu.A = 0x80
+	cpu.Memory.Write(0, 0x2A)
+	cpu.Exec()
+
+	if cpu.A != 0x00 {
+		t.Error("did not correctly set Accumulator, got: ", cpu.A)
+	}
+
+	if cpu.CFlag != true {
+		t.Error("did not shift bit 7 into carry")
+	}
+
+	if cpu.ZFlag != true {
+		t.Error("did not set zero flag")
+	}
+}
+
 func TestRORZeroPage(t *testing.T) {
 	harness := NewCpuTestHarness()
 	harness.Opcode = 0x66
 	harness.SetupZeroPage()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x17] != 0x03 {
-		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory[0x17])
+	if harness.Cpu.Memory.Read(0x17) != 0x03 {
+		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory.Read(0x17))
 	}
 
 	if harness.Cpu.PC != 0x02 {
@@ -4114,8 +4190,8 @@ func TestRORZeroPageX(t *testing.T) {
 	harness.SetupZeroPageX()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x8F] != 0x03 {
-		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory[0x8F])
+	if harness.Cpu.Memory.Read(0x8F) != 0x03 {
+		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory.Read(0x8F))
 	}
 
 	if harness.Cpu.PC != 0x02 {
@@ -4133,8 +4209,8 @@ func TestRORAbsolute(t *testing.T) {
 	harness.SetupAbsolute()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x8080] != 0x03 {
-		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory[0x8080])
+	if harness.Cpu.Memory.Read(0x8080) != 0x03 {
+		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory.Read(0x8080))
 	}
 
 	if harness.Cpu.PC != 0x03 {
@@ -4152,8 +4228,8 @@ func TestRORAbsoluteX(t *testing.T) {
 	harness.SetupAbsoluteX()
 	harness.Run()
 
-	if harness.Cpu.Memory[0xFF81] != 0x03 {
-		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory[0xFF81])
+	if harness.Cpu.Memory.Read(0xFF81) != 0x03 {
+		t.Error("did not correctly set memory value, got: ", harness.Cpu.Memory.Read(0xFF81))
 	}
 
 	if harness.Cpu.PC != 0x03 {
@@ -4166,12 +4242,13 @@ func TestRORAbsoluteX(t *testing.T) {
 }
 
 func TestRTI(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
+	cpu.stackPush16(0x1234)
 	cpu.stackPush(0xFF)
-	cpu.Memory[0] = 0x40
+	cpu.Memory.Write(0, 0x40)
 	cpu.Exec()
 
-	if cpu.PC != 0x01 {
+	if cpu.PC != 0x1234 {
 		t.Error("did not correctly update PC, got", cpu.PC)
 	}
 
@@ -4212,9 +4289,9 @@ func TestRTI(t *testing.T) {
 }
 
 func TestRTS(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.stackPush(0xFA)
-	cpu.Memory[0] = 0x60
+	cpu.Memory.Write(0, 0x60)
 	cpu.Exec()
 
 	if cpu.PC != 0xFB {
@@ -4227,11 +4304,11 @@ func TestRTS(t *testing.T) {
 }
 
 func TestSBC(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x0A
 	cpu.CFlag = true
-	cpu.Memory[0] = 0xE9
-	cpu.Memory[1] = 0x09
+	cpu.Memory.Write(0, 0xE9)
+	cpu.Memory.Write(1, 0x09)
 	cpu.Exec()
 
 	if cpu.A != 1 {
@@ -4256,11 +4333,11 @@ func TestSBC(t *testing.T) {
 }
 
 func TestSBCWithOverflow(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x50
 	cpu.CFlag = true
-	cpu.Memory[0] = 0xE9
-	cpu.Memory[1] = 0xB0
+	cpu.Memory.Write(0, 0xE9)
+	cpu.Memory.Write(1, 0xB0)
 	cpu.Exec()
 
 	if cpu.A != 160 {
@@ -4277,11 +4354,11 @@ func TestSBCWithOverflow(t *testing.T) {
 }
 
 func TestSBCWithOverflowWithoutBorrow(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0xD0
 	cpu.CFlag = true
-	cpu.Memory[0] = 0xE9
-	cpu.Memory[1] = 0x70
+	cpu.Memory.Write(0, 0xE9)
+	cpu.Memory.Write(1, 0x70)
 	cpu.Exec()
 
 	if cpu.A != 96 {
@@ -4298,10 +4375,10 @@ func TestSBCWithOverflowWithoutBorrow(t *testing.T) {
 }
 
 func TestSBCWithBorrow(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x02
-	cpu.Memory[0] = 0xE9
-	cpu.Memory[1] = 0x01
+	cpu.Memory.Write(0, 0xE9)
+	cpu.Memory.Write(1, 0x01)
 	cpu.Exec()
 
 	if cpu.A != 0 {
@@ -4528,8 +4605,8 @@ func TestSBCIndirectIndexedPageCross(t *testing.T) {
 }
 
 func TestSEC(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0x38
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0x38)
 	cpu.Exec()
 
 	if cpu.CFlag != true {
@@ -4546,8 +4623,8 @@ func TestSEC(t *testing.T) {
 }
 
 func TestSED(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0xF8
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0xF8)
 	cpu.Exec()
 
 	if cpu.DFlag != true {
@@ -4564,8 +4641,8 @@ func TestSED(t *testing.T) {
 }
 
 func TestSEI(t *testing.T) {
-	cpu := NewCPU()
-	cpu.Memory[0] = 0x78
+	cpu := newTestCPU()
+	cpu.Memory.Write(0, 0x78)
 	cpu.Exec()
 
 	if cpu.IFlag != true {
@@ -4588,8 +4665,8 @@ func TestSTAZeroPage(t *testing.T) {
 	harness.SetupZeroPage()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x17] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0x17])
+	if harness.Cpu.Memory.Read(0x17) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0x17))
 	}
 
 	if harness.Cpu.PC != 2 {
@@ -4608,8 +4685,8 @@ func TestSTAZeroPageX(t *testing.T) {
 	harness.SetupZeroPageX()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x8F] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0x8F])
+	if harness.Cpu.Memory.Read(0x8F) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0x8F))
 	}
 
 	if harness.Cpu.PC != 2 {
@@ -4628,8 +4705,8 @@ func TestSTAAbsolute(t *testing.T) {
 	harness.SetupAbsolute()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x8080] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0x8080])
+	if harness.Cpu.Memory.Read(0x8080) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0x8080))
 	}
 
 	if harness.Cpu.PC != 3 {
@@ -4648,8 +4725,8 @@ func TestSTAAbsoluteX(t *testing.T) {
 	harness.SetupAbsoluteX()
 	harness.Run()
 
-	if harness.Cpu.Memory[0xFF81] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0xFF81])
+	if harness.Cpu.Memory.Read(0xFF81) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0xFF81))
 	}
 
 	if harness.Cpu.PC != 3 {
@@ -4668,8 +4745,8 @@ func TestSTAAbsoluteY(t *testing.T) {
 	harness.SetupAbsoluteY()
 	harness.Run()
 
-	if harness.Cpu.Memory[0xFF81] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0xFF81])
+	if harness.Cpu.Memory.Read(0xFF81) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0xFF81))
 	}
 
 	if harness.Cpu.PC != 3 {
@@ -4688,8 +4765,8 @@ func TestSTAIndexedIndirect(t *testing.T) {
 	harness.SetupIndexedIndirect()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x09] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0x09])
+	if harness.Cpu.Memory.Read(0x09) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0x09))
 	}
 
 	if harness.Cpu.PC != 2 {
@@ -4708,8 +4785,8 @@ func TestSTAIndirectIndexed(t *testing.T) {
 	harness.SetupIndirectIndexed()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x06] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0x09])
+	if harness.Cpu.Memory.Read(0x06) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0x09))
 	}
 
 	if harness.Cpu.PC != 2 {
@@ -4728,8 +4805,8 @@ func TestSTXZeroPage(t *testing.T) {
 	harness.SetupZeroPage()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x17] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0x17])
+	if harness.Cpu.Memory.Read(0x17) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0x17))
 	}
 
 	if harness.Cpu.PC != 2 {
@@ -4748,8 +4825,8 @@ func TestSTXZeroPageY(t *testing.T) {
 	harness.SetupZeroPageY()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x8F] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0x8F])
+	if harness.Cpu.Memory.Read(0x8F) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0x8F))
 	}
 
 	if harness.Cpu.PC != 2 {
@@ -4768,8 +4845,8 @@ func TestSTXAbsolute(t *testing.T) {
 	harness.SetupAbsolute()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x8080] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0x8080])
+	if harness.Cpu.Memory.Read(0x8080) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0x8080))
 	}
 
 	if harness.Cpu.PC != 3 {
@@ -4788,8 +4865,8 @@ func TestSTYZeroPage(t *testing.T) {
 	harness.SetupZeroPage()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x17] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0x17])
+	if harness.Cpu.Memory.Read(0x17) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0x17))
 	}
 
 	if harness.Cpu.PC != 2 {
@@ -4808,8 +4885,8 @@ func TestSTYZeroPageX(t *testing.T) {
 	harness.SetupZeroPageX()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x8F] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0x8F])
+	if harness.Cpu.Memory.Read(0x8F) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0x8F))
 	}
 
 	if harness.Cpu.PC != 2 {
@@ -4828,8 +4905,8 @@ func TestSTYAbsolute(t *testing.T) {
 	harness.SetupAbsolute()
 	harness.Run()
 
-	if harness.Cpu.Memory[0x8080] != 0xDD {
-		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory[0x8080])
+	if harness.Cpu.Memory.Read(0x8080) != 0xDD {
+		t.Error("did not correctly set memory, got: ", harness.Cpu.Memory.Read(0x8080))
 	}
 
 	if harness.Cpu.PC != 3 {
@@ -4842,10 +4919,10 @@ func TestSTYAbsolute(t *testing.T) {
 }
 
 func TestTAX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.A = 0x87
 	cpu.ZFlag = true
-	cpu.Memory[0] = 0xAA
+	cpu.Memory.Write(0, 0xAA)
 	cpu.Exec()
 
 	if cpu.X != 0x87 {
@@ -4870,10 +4947,10 @@ func TestTAX(t *testing.T) {
 }
 
 func TestTAY(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
 	cpu.A = 0x87
-	cpu.Memory[0] = 0xA8
+	cpu.Memory.Write(0, 0xA8)
 	cpu.Exec()
 
 	if cpu.Y != 0x87 {
@@ -4898,10 +4975,10 @@ func TestTAY(t *testing.T) {
 }
 
 func TestTSX(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
 	cpu.SP = 0x87
-	cpu.Memory[0] = 0xBA
+	cpu.Memory.Write(0, 0xBA)
 	cpu.Exec()
 
 	if cpu.X != 0x87 {
@@ -4926,10 +5003,10 @@ func TestTSX(t *testing.T) {
 }
 
 func TestTXA(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
 	cpu.X = 0x87
-	cpu.Memory[0] = 0x8A
+	cpu.Memory.Write(0, 0x8A)
 	cpu.Exec()
 
 	if cpu.A != 0x87 {
@@ -4954,10 +5031,10 @@ func TestTXA(t *testing.T) {
 }
 
 func TestTXS(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
 	cpu.X = 0x87
-	cpu.Memory[0] = 0x9A
+	cpu.Memory.Write(0, 0x9A)
 	cpu.Exec()
 
 	if cpu.SP != 0x87 {
@@ -4972,20 +5049,16 @@ func TestTXS(t *testing.T) {
 		t.Error("did not correctly set cycles")
 	}
 
-	if cpu.NFlag != true {
-		t.Error("did not correctly set NFlag")
-	}
-
-	if cpu.ZFlag != false {
-		t.Error("did not correctly set ZFlag")
+	if cpu.NFlag != false || cpu.ZFlag != true {
+		t.Error("TXS should not affect flags")
 	}
 }
 
 func TestTYA(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.ZFlag = true
 	cpu.Y = 0x87
-	cpu.Memory[0] = 0x98
+	cpu.Memory.Write(0, 0x98)
 	cpu.Exec()
 
 	if cpu.A != 0x87 {
@@ -5010,9 +5083,9 @@ func TestTYA(t *testing.T) {
 }
 
 func TestCLD(t *testing.T) {
-	cpu := NewCPU()
+	cpu := newTestCPU()
 	cpu.DFlag = true
-	cpu.Memory[0] = 0xD8
+	cpu.Memory.Write(0, 0xD8)
 	cpu.Exec()
 
 	if cpu.PC != 1 {

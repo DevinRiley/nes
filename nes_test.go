@@ -169,6 +169,17 @@ func TestParseFlags7IsNES2RomFormat(t *testing.T) {
 	}
 }
 
+func TestParseFlags7IsNES2RomFormatWithMapperBits(t *testing.T) {
+	// mapper upper nibble 4 must not hide the NES 2.0 identifier
+	flags := byte(0x48)
+
+	nes2RomFormat := parseFlags7NES2RomFormat(flags)
+
+	if nes2RomFormat != true {
+		t.Error("Incorrectly parsed NES 2.0 ROM format")
+	}
+}
+
 func TestParseFlags7MapperUpperNibble(t *testing.T) {
 	flags := byte(0x0C << 4)
 
@@ -230,13 +241,17 @@ func TestParseRom(t *testing.T) {
 		0x00, // Zero-filled
 		0x00, // Zero-filled
 		0x00, // Zero-filled
-		0x00, // Zero-filled
-		0x00, // Zero-filled
 	}
+	// Flags 6 says a 512-byte trainer comes before the PRG data
+	romData = append(romData, make([]byte, 512+0x0F*16384)...)
 
 	rom, err := parseRom(bytes.NewBuffer(romData))
 	if err != nil {
-		t.Error("Failed to parse ROM!")
+		t.Fatal("Failed to parse ROM!", err)
+	}
+
+	if len(rom.PRGData) != 245760 {
+		t.Error("Incorrect PRGData length")
 	}
 
 	if rom.PRGSize != 245760 {

@@ -9,9 +9,8 @@ import (
 )
 
 func setupCpu() *CPU {
-	cpu := NewCPU()
+	cpu := loadTestRom()
 	cpu.Debug = true
-	loadTestRom(cpu)
 
 	return cpu
 }

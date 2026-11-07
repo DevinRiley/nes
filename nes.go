@@ -87,7 +87,7 @@ func parseFlags7VSUnisystem(flags byte) bool {
 
 func parseFlags7NES2RomFormat(flags byte) bool {
 	// Third and fourth bit position from the right
-	return uint8(flags>>2) == 2
+	return (flags>>2)&0x03 == 2
 }
 
 func parseFlags7MapperUpperNibble(flags byte) uint8 {
@@ -185,34 +185,36 @@ func printRom(rom *ROM) {
 	fmt.Printf("%+v\n", rom)
 }
 
-func loadTestRom(cpu *CPU) {
-	// Slurp file into memory
+func loadTestRom() *CPU {
 	romFile, err := os.Open("nestest.nes")
-
 	if err != nil {
-		panic(fmt.Sprintf("Could not read rom file!"))
+		panic(fmt.Sprintf("Could not read rom file: %v", err))
 	}
+	defer romFile.Close()
 
 	rom, err := parseRom(romFile)
-
 	if err != nil {
-		fmt.Println("Error parsing rom")
+		panic(fmt.Sprintf("Error parsing rom: %v", err))
 	}
 
-	copy(cpu.Memory[0x8000:], rom.PRGData)
-	copy(cpu.Memory[0xC000:], rom.PRGData)
+	mapper, err := NewMapper(rom)
+	if err != nil {
+		panic(err)
+	}
+
+	cpu := NewCPU(NewBus(mapper))
 	cpu.PC = 0xC000
 	cpu.byteToFlags(0x24)
 
+	return cpu
 }
 
 func main() {
-	cpu := NewCPU()
-	cpu.Print()
-	cpu.Debug = true
 	fmt.Println("Hello Nintendo World")
 
-	loadTestRom(cpu)
+	cpu := loadTestRom()
+	cpu.Debug = true
+	cpu.Print()
 
 	for i := 0; i < 1000; i++ {
 		cpu.Exec()

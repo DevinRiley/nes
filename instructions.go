@@ -1625,31 +1625,21 @@ var add = func(cpu *CPU, operand byte) {
 }
 
 var AND = func(cpu *CPU, context *InstructionContext) {
-	cpu.A = (cpu.A & cpu.Memory[context.Address])
+	cpu.A = (cpu.A & cpu.Memory.Read(context.Address))
 	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
 var ADC = func(cpu *CPU, context *InstructionContext) {
-	add(cpu, cpu.Memory[context.Address])
+	add(cpu, cpu.Memory.Read(context.Address))
 }
 
 var ASL = func(cpu *CPU, context *InstructionContext) {
-	var operand *byte
-
-	if context.AddressingMode == Accumulator {
-		operand = &cpu.A
-	} else {
-		operand = &cpu.Memory[context.Address]
-	}
-
-	if *operand&0x80 == 0 {
-		cpu.CFlag = false
-	} else {
-		cpu.CFlag = true
-	}
-
-	*operand = *operand << 1
-	cpu.setZeroAndNegativeFlags(*operand)
+	cpu.modify(context, func(operand byte) byte {
+		cpu.CFlag = operand&0x80 != 0
+		result := operand << 1
+		cpu.setZeroAndNegativeFlags(result)
+		return result
+	})
 }
 
 var BCC = func(cpu *CPU, context *InstructionContext) {
@@ -1671,7 +1661,7 @@ var BEQ = func(cpu *CPU, context *InstructionContext) {
 }
 
 var BIT = func(cpu *CPU, context *InstructionContext) {
-	operand := cpu.Memory[context.Address]
+	operand := cpu.Memory.Read(context.Address)
 	if (cpu.A & operand) == 0 {
 		cpu.ZFlag = true
 	} else {
@@ -1711,8 +1701,8 @@ var BRK = func(cpu *CPU, context *InstructionContext) {
 	// Set disable interupt flag
 	cpu.IFlag = true
 	// load the interrupt address from $FFFE and $FFFF
-	lo := uint16(cpu.Memory[0xFFFE])
-	hi := uint16(cpu.Memory[0xFFFF])
+	lo := uint16(cpu.Memory.Read(0xFFFE))
+	hi := uint16(cpu.Memory.Read(0xFFFF))
 	cpu.PC = (hi << 8) | lo
 }
 
@@ -1745,19 +1735,19 @@ var CLV = func(cpu *CPU, context *InstructionContext) {
 }
 
 var CMP = func(cpu *CPU, context *InstructionContext) {
-	compare(cpu, cpu.A, cpu.Memory[context.Address])
+	compare(cpu, cpu.A, cpu.Memory.Read(context.Address))
 }
 
 var CPX = func(cpu *CPU, context *InstructionContext) {
-	compare(cpu, cpu.X, cpu.Memory[context.Address])
+	compare(cpu, cpu.X, cpu.Memory.Read(context.Address))
 }
 
 var CPY = func(cpu *CPU, context *InstructionContext) {
-	compare(cpu, cpu.Y, cpu.Memory[context.Address])
+	compare(cpu, cpu.Y, cpu.Memory.Read(context.Address))
 }
 
 var DEC = func(cpu *CPU, context *InstructionContext) {
-	cpu.Memory[context.Address] = decrement(cpu, cpu.Memory[context.Address])
+	cpu.Memory.Write(context.Address, decrement(cpu, cpu.Memory.Read(context.Address)))
 }
 
 var DEX = func(cpu *CPU, context *InstructionContext) {
@@ -1769,13 +1759,13 @@ var DEY = func(cpu *CPU, context *InstructionContext) {
 }
 
 var EOR = func(cpu *CPU, context *InstructionContext) {
-	operand := cpu.Memory[context.Address]
+	operand := cpu.Memory.Read(context.Address)
 	cpu.A = cpu.A ^ operand
 	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
 var INC = func(cpu *CPU, context *InstructionContext) {
-	cpu.Memory[context.Address] = increment(cpu, cpu.Memory[context.Address])
+	cpu.Memory.Write(context.Address, increment(cpu, cpu.Memory.Read(context.Address)))
 }
 
 var INX = func(cpu *CPU, context *InstructionContext) {
@@ -1796,38 +1786,33 @@ var JSR = func(cpu *CPU, context *InstructionContext) {
 }
 
 var LDA = func(cpu *CPU, context *InstructionContext) {
-	cpu.A = cpu.Memory[context.Address]
+	cpu.A = cpu.Memory.Read(context.Address)
 	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
 var LDX = func(cpu *CPU, context *InstructionContext) {
-	cpu.X = cpu.Memory[context.Address]
+	cpu.X = cpu.Memory.Read(context.Address)
 	cpu.setZeroAndNegativeFlags(cpu.X)
 }
 
 var LDY = func(cpu *CPU, context *InstructionContext) {
-	cpu.Y = cpu.Memory[context.Address]
+	cpu.Y = cpu.Memory.Read(context.Address)
 	cpu.setZeroAndNegativeFlags(cpu.Y)
 }
 
 var LSR = func(cpu *CPU, context *InstructionContext) {
-	var operand *byte
-
-	if context.AddressingMode == Accumulator {
-		operand = &cpu.A
-	} else {
-		operand = &cpu.Memory[context.Address]
-	}
-
-	cpu.CFlag = cpu.intToFlag(*operand & 0x01)
-	*operand = *operand >> 1
-	cpu.setZeroAndNegativeFlags(*operand)
+	cpu.modify(context, func(operand byte) byte {
+		cpu.CFlag = cpu.intToFlag(operand & 0x01)
+		result := operand >> 1
+		cpu.setZeroAndNegativeFlags(result)
+		return result
+	})
 }
 
 var NOP = func(cpu *CPU, context *InstructionContext) {}
 
 var ORA = func(cpu *CPU, context *InstructionContext) {
-	cpu.A = cpu.A | cpu.Memory[context.Address]
+	cpu.A = cpu.A | cpu.Memory.Read(context.Address)
 	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
@@ -1852,38 +1837,26 @@ var PLP = func(cpu *CPU, context *InstructionContext) {
 }
 
 var ROL = func(cpu *CPU, context *InstructionContext) {
-	var operand *byte
-	var flag bool
-	if context.AddressingMode == Accumulator {
-		operand = &cpu.A
-	} else {
-		operand = &cpu.Memory[context.Address]
-	}
-
-	flag = cpu.intToFlag(*operand & 0x80)
-	*operand = *operand << 1
-	*operand = *operand | cpu.flagToInt(cpu.CFlag)
-	cpu.CFlag = flag
-	cpu.setNegativeFlag(*operand)
+	cpu.modify(context, func(operand byte) byte {
+		flag := cpu.intToFlag(operand & 0x80)
+		result := operand<<1 | cpu.flagToInt(cpu.CFlag)
+		cpu.CFlag = flag
+		cpu.setZeroAndNegativeFlags(result)
+		return result
+	})
 }
 
 var ROR = func(cpu *CPU, context *InstructionContext) {
-	var operand *byte
-	var flag bool
-
-	if context.AddressingMode == Accumulator {
-		operand = &cpu.A
-	} else {
-		operand = &cpu.Memory[context.Address]
-	}
-
-	flag = *operand > 0
-	*operand = *operand >> 1
-	if cpu.CFlag {
-		*operand = *operand | 0x80
-	}
-	cpu.CFlag = flag
-	cpu.setNegativeFlag(*operand)
+	cpu.modify(context, func(operand byte) byte {
+		flag := cpu.intToFlag(operand & 0x01)
+		result := operand >> 1
+		if cpu.CFlag {
+			result = result | 0x80
+		}
+		cpu.CFlag = flag
+		cpu.setZeroAndNegativeFlags(result)
+		return result
+	})
 }
 
 var RTI = func(cpu *CPU, context *InstructionContext) {
@@ -1900,7 +1873,7 @@ var SBC = func(cpu *CPU, context *InstructionContext) {
 	// complement. Here we flip the bits of the operand
 	// (i.e. take the one's complement) and then run the
 	// same logic as the ADC instruction
-	operand := cpu.Memory[context.Address]
+	operand := cpu.Memory.Read(context.Address)
 	add(cpu, ^operand)
 }
 
@@ -1917,15 +1890,15 @@ var SEI = func(cpu *CPU, context *InstructionContext) {
 }
 
 var STA = func(cpu *CPU, context *InstructionContext) {
-	cpu.Memory[context.Address] = cpu.A
+	cpu.Memory.Write(context.Address, cpu.A)
 }
 
 var STX = func(cpu *CPU, context *InstructionContext) {
-	cpu.Memory[context.Address] = cpu.X
+	cpu.Memory.Write(context.Address, cpu.X)
 }
 
 var STY = func(cpu *CPU, context *InstructionContext) {
-	cpu.Memory[context.Address] = cpu.Y
+	cpu.Memory.Write(context.Address, cpu.Y)
 }
 
 var TAX = func(cpu *CPU, context *InstructionContext) {
@@ -1966,7 +1939,7 @@ func branchRelative(cpu *CPU, context *InstructionContext) {
 
 	cpu.Cycles += 1
 	// convert operand to signed offset
-	relativeAddress := int8(cpu.Memory[context.Address])
+	relativeAddress := int8(cpu.Memory.Read(context.Address))
 	// convert signed offset to 16bit unsigned. If we don't convert
 	// to a signed int8 first, we will not preserve the sign bits
 	// meaning that addition will not correctly handle negative
