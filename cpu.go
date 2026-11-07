@@ -39,7 +39,7 @@ func (cpu *CPU) PrintTest(instruction Instruction) {
 		w2 = "  "
 	}
 	fmt.Printf(
-		"%4X  %s %s %s  %s %28s"+
+		"%04X  %s %s %s  %s %28s"+
 			"A:%02X X:%02X Y:%02X P:%02X SP:%02X PPU:%3d\n",
 		cpu.PC, w0, w1, w2, instruction.Assembly, "",
 		cpu.A, cpu.X, cpu.Y, cpu.flagsToByte(), cpu.SP, (cpu.Cycles*3)%341)

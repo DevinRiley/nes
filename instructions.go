@@ -58,12 +58,21 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x01,
 		Exec:                ORA,
 	},
+	0x03: Instruction{
+		Bytes:               2,
+		Cycles:              8,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndexedIndirect,
+		Assembly:            "*SLO",
+		Opcode:              0x03,
+		Exec:                SLO,
+	},
 	0x04: Instruction{
 		Bytes:               2,
-		Cycles:              2,
+		Cycles:              3,
 		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		AddressingMode:      ZeroPage,
+		Assembly:            "*NOP",
 		Opcode:              0x04,
 		Exec:                NOP,
 	},
@@ -84,6 +93,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "ASL",
 		Opcode:              0x06,
 		Exec:                ASL,
+	},
+	0x07: Instruction{
+		Bytes:               2,
+		Cycles:              5,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPage,
+		Assembly:            "*SLO",
+		Opcode:              0x07,
+		Exec:                SLO,
 	},
 	0x08: Instruction{
 		Bytes:               1,
@@ -114,10 +132,10 @@ var instructionMap = map[uint8]Instruction{
 	},
 	0x0C: Instruction{
 		Bytes:               3,
-		Cycles:              2,
+		Cycles:              4,
 		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		AddressingMode:      Absolute,
+		Assembly:            "*NOP",
 		Opcode:              0x0C,
 		Exec:                NOP,
 	},
@@ -139,6 +157,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x0E,
 		Exec:                ASL,
 	},
+	0x0F: Instruction{
+		Bytes:               3,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Absolute,
+		Assembly:            "*SLO",
+		Opcode:              0x0F,
+		Exec:                SLO,
+	},
 	0x10: Instruction{
 		Bytes:               2,
 		Cycles:              2,
@@ -157,12 +184,21 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x11,
 		Exec:                ORA,
 	},
+	0x13: Instruction{
+		Bytes:               2,
+		Cycles:              8,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndirectIndexed,
+		Assembly:            "*SLO",
+		Opcode:              0x13,
+		Exec:                SLO,
+	},
 	0x14: Instruction{
 		Bytes:               2,
-		Cycles:              2,
+		Cycles:              4,
 		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		AddressingMode:      ZeroPageX,
+		Assembly:            "*NOP",
 		Opcode:              0x14,
 		Exec:                NOP,
 	},
@@ -183,6 +219,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "ASL",
 		Opcode:              0x16,
 		Exec:                ASL,
+	},
+	0x17: Instruction{
+		Bytes:               2,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPageX,
+		Assembly:            "*SLO",
+		Opcode:              0x17,
+		Exec:                SLO,
 	},
 	0x18: Instruction{
 		Bytes:               1,
@@ -207,16 +252,25 @@ var instructionMap = map[uint8]Instruction{
 		Cycles:              2,
 		AddCycleOnPageCross: false,
 		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		Assembly:            "*NOP",
 		Opcode:              0x1A,
 		Exec:                NOP,
 	},
+	0x1B: Instruction{
+		Bytes:               3,
+		Cycles:              7,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteY,
+		Assembly:            "*SLO",
+		Opcode:              0x1B,
+		Exec:                SLO,
+	},
 	0x1C: Instruction{
 		Bytes:               3,
-		Cycles:              2,
-		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		Cycles:              4,
+		AddCycleOnPageCross: true,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*NOP",
 		Opcode:              0x1C,
 		Exec:                NOP,
 	},
@@ -238,6 +292,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x1E,
 		Exec:                ASL,
 	},
+	0x1F: Instruction{
+		Bytes:               3,
+		Cycles:              7,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*SLO",
+		Opcode:              0x1F,
+		Exec:                SLO,
+	},
 	0x20: Instruction{
 		Bytes:               3,
 		Cycles:              6,
@@ -255,6 +318,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "AND",
 		Opcode:              0x21,
 		Exec:                AND,
+	},
+	0x23: Instruction{
+		Bytes:               2,
+		Cycles:              8,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndexedIndirect,
+		Assembly:            "*RLA",
+		Opcode:              0x23,
+		Exec:                RLA,
 	},
 	0x24: Instruction{
 		Bytes:               2,
@@ -282,6 +354,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "ROL",
 		Opcode:              0x26,
 		Exec:                ROL,
+	},
+	0x27: Instruction{
+		Bytes:               2,
+		Cycles:              5,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPage,
+		Assembly:            "*RLA",
+		Opcode:              0x27,
+		Exec:                RLA,
 	},
 	0x28: Instruction{
 		Bytes:               1,
@@ -337,6 +418,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x2E,
 		Exec:                ROL,
 	},
+	0x2F: Instruction{
+		Bytes:               3,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Absolute,
+		Assembly:            "*RLA",
+		Opcode:              0x2F,
+		Exec:                RLA,
+	},
 	0x30: Instruction{
 		Bytes:               2,
 		Cycles:              2,
@@ -355,12 +445,21 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x31,
 		Exec:                AND,
 	},
+	0x33: Instruction{
+		Bytes:               2,
+		Cycles:              8,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndirectIndexed,
+		Assembly:            "*RLA",
+		Opcode:              0x33,
+		Exec:                RLA,
+	},
 	0x34: Instruction{
 		Bytes:               2,
-		Cycles:              2,
+		Cycles:              4,
 		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		AddressingMode:      ZeroPageX,
+		Assembly:            "*NOP",
 		Opcode:              0x34,
 		Exec:                NOP,
 	},
@@ -381,6 +480,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "ROL",
 		Opcode:              0x36,
 		Exec:                ROL,
+	},
+	0x37: Instruction{
+		Bytes:               2,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPageX,
+		Assembly:            "*RLA",
+		Opcode:              0x37,
+		Exec:                RLA,
 	},
 	0x38: Instruction{
 		Bytes:               1,
@@ -405,16 +513,25 @@ var instructionMap = map[uint8]Instruction{
 		Cycles:              2,
 		AddCycleOnPageCross: false,
 		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		Assembly:            "*NOP",
 		Opcode:              0x3A,
 		Exec:                NOP,
 	},
+	0x3B: Instruction{
+		Bytes:               3,
+		Cycles:              7,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteY,
+		Assembly:            "*RLA",
+		Opcode:              0x3B,
+		Exec:                RLA,
+	},
 	0x3C: Instruction{
 		Bytes:               3,
-		Cycles:              2,
-		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		Cycles:              4,
+		AddCycleOnPageCross: true,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*NOP",
 		Opcode:              0x3C,
 		Exec:                NOP,
 	},
@@ -436,6 +553,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x3E,
 		Exec:                ROL,
 	},
+	0x3F: Instruction{
+		Bytes:               3,
+		Cycles:              7,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*RLA",
+		Opcode:              0x3F,
+		Exec:                RLA,
+	},
 	0x40: Instruction{
 		Bytes:               1,
 		Cycles:              6,
@@ -454,12 +580,21 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x41,
 		Exec:                EOR,
 	},
+	0x43: Instruction{
+		Bytes:               2,
+		Cycles:              8,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndexedIndirect,
+		Assembly:            "*SRE",
+		Opcode:              0x43,
+		Exec:                SRE,
+	},
 	0x44: Instruction{
 		Bytes:               2,
-		Cycles:              2,
+		Cycles:              3,
 		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		AddressingMode:      ZeroPage,
+		Assembly:            "*NOP",
 		Opcode:              0x44,
 		Exec:                NOP,
 	},
@@ -480,6 +615,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "LSR",
 		Opcode:              0x46,
 		Exec:                LSR,
+	},
+	0x47: Instruction{
+		Bytes:               2,
+		Cycles:              5,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPage,
+		Assembly:            "*SRE",
+		Opcode:              0x47,
+		Exec:                SRE,
 	},
 	0x48: Instruction{
 		Bytes:               1,
@@ -535,6 +679,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x4E,
 		Exec:                LSR,
 	},
+	0x4F: Instruction{
+		Bytes:               3,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Absolute,
+		Assembly:            "*SRE",
+		Opcode:              0x4F,
+		Exec:                SRE,
+	},
 	0x50: Instruction{
 		Bytes:               2,
 		Cycles:              2,
@@ -553,12 +706,21 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x51,
 		Exec:                EOR,
 	},
+	0x53: Instruction{
+		Bytes:               2,
+		Cycles:              8,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndirectIndexed,
+		Assembly:            "*SRE",
+		Opcode:              0x53,
+		Exec:                SRE,
+	},
 	0x54: Instruction{
 		Bytes:               2,
-		Cycles:              2,
+		Cycles:              4,
 		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		AddressingMode:      ZeroPageX,
+		Assembly:            "*NOP",
 		Opcode:              0x54,
 		Exec:                NOP,
 	},
@@ -568,7 +730,7 @@ var instructionMap = map[uint8]Instruction{
 		AddCycleOnPageCross: false,
 		AddressingMode:      ZeroPageX,
 		Assembly:            "EOR",
-		Opcode:              0x50,
+		Opcode:              0x55,
 		Exec:                EOR,
 	},
 	0x56: Instruction{
@@ -579,6 +741,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "LSR",
 		Opcode:              0x56,
 		Exec:                LSR,
+	},
+	0x57: Instruction{
+		Bytes:               2,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPageX,
+		Assembly:            "*SRE",
+		Opcode:              0x57,
+		Exec:                SRE,
 	},
 	0x58: Instruction{
 		Bytes:               1,
@@ -603,16 +774,25 @@ var instructionMap = map[uint8]Instruction{
 		Cycles:              2,
 		AddCycleOnPageCross: false,
 		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		Assembly:            "*NOP",
 		Opcode:              0x5A,
 		Exec:                NOP,
 	},
+	0x5B: Instruction{
+		Bytes:               3,
+		Cycles:              7,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteY,
+		Assembly:            "*SRE",
+		Opcode:              0x5B,
+		Exec:                SRE,
+	},
 	0x5C: Instruction{
 		Bytes:               3,
-		Cycles:              2,
-		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		Cycles:              4,
+		AddCycleOnPageCross: true,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*NOP",
 		Opcode:              0x5C,
 		Exec:                NOP,
 	},
@@ -634,6 +814,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x5E,
 		Exec:                LSR,
 	},
+	0x5F: Instruction{
+		Bytes:               3,
+		Cycles:              7,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*SRE",
+		Opcode:              0x5F,
+		Exec:                SRE,
+	},
 	0x60: Instruction{
 		Bytes:               1,
 		Cycles:              6,
@@ -652,12 +841,21 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x61,
 		Exec:                ADC,
 	},
+	0x63: Instruction{
+		Bytes:               2,
+		Cycles:              8,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndexedIndirect,
+		Assembly:            "*RRA",
+		Opcode:              0x63,
+		Exec:                RRA,
+	},
 	0x64: Instruction{
 		Bytes:               2,
-		Cycles:              2,
+		Cycles:              3,
 		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		AddressingMode:      ZeroPage,
+		Assembly:            "*NOP",
 		Opcode:              0x64,
 		Exec:                NOP,
 	},
@@ -678,6 +876,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "ROR",
 		Opcode:              0x66,
 		Exec:                ROR,
+	},
+	0x67: Instruction{
+		Bytes:               2,
+		Cycles:              5,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPage,
+		Assembly:            "*RRA",
+		Opcode:              0x67,
+		Exec:                RRA,
 	},
 	0x68: Instruction{
 		Bytes:               1,
@@ -733,6 +940,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x6E,
 		Exec:                ROR,
 	},
+	0x6F: Instruction{
+		Bytes:               3,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Absolute,
+		Assembly:            "*RRA",
+		Opcode:              0x6F,
+		Exec:                RRA,
+	},
 	0x70: Instruction{
 		Bytes:               2,
 		Cycles:              2,
@@ -751,12 +967,21 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x71,
 		Exec:                ADC,
 	},
+	0x73: Instruction{
+		Bytes:               2,
+		Cycles:              8,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndirectIndexed,
+		Assembly:            "*RRA",
+		Opcode:              0x73,
+		Exec:                RRA,
+	},
 	0x74: Instruction{
 		Bytes:               2,
-		Cycles:              2,
+		Cycles:              4,
 		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		AddressingMode:      ZeroPageX,
+		Assembly:            "*NOP",
 		Opcode:              0x74,
 		Exec:                NOP,
 	},
@@ -777,6 +1002,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "ROR",
 		Opcode:              0x76,
 		Exec:                ROR,
+	},
+	0x77: Instruction{
+		Bytes:               2,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPageX,
+		Assembly:            "*RRA",
+		Opcode:              0x77,
+		Exec:                RRA,
 	},
 	0x78: Instruction{
 		Bytes:               1,
@@ -801,16 +1035,25 @@ var instructionMap = map[uint8]Instruction{
 		Cycles:              2,
 		AddCycleOnPageCross: false,
 		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		Assembly:            "*NOP",
 		Opcode:              0x7A,
 		Exec:                NOP,
 	},
+	0x7B: Instruction{
+		Bytes:               3,
+		Cycles:              7,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteY,
+		Assembly:            "*RRA",
+		Opcode:              0x7B,
+		Exec:                RRA,
+	},
 	0x7C: Instruction{
 		Bytes:               3,
-		Cycles:              2,
-		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		Cycles:              4,
+		AddCycleOnPageCross: true,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*NOP",
 		Opcode:              0x7C,
 		Exec:                NOP,
 	},
@@ -832,12 +1075,21 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x7E,
 		Exec:                ROR,
 	},
+	0x7F: Instruction{
+		Bytes:               3,
+		Cycles:              7,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*RRA",
+		Opcode:              0x7F,
+		Exec:                RRA,
+	},
 	0x80: Instruction{
 		Bytes:               2,
 		Cycles:              2,
 		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		AddressingMode:      Immediate,
+		Assembly:            "*NOP",
 		Opcode:              0x80,
 		Exec:                NOP,
 	},
@@ -849,6 +1101,24 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "STA",
 		Opcode:              0x81,
 		Exec:                STA,
+	},
+	0x82: Instruction{
+		Bytes:               2,
+		Cycles:              2,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Immediate,
+		Assembly:            "*NOP",
+		Opcode:              0x82,
+		Exec:                NOP,
+	},
+	0x83: Instruction{
+		Bytes:               2,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndexedIndirect,
+		Assembly:            "*SAX",
+		Opcode:              0x83,
+		Exec:                SAX,
 	},
 	0x84: Instruction{
 		Bytes:               2,
@@ -877,6 +1147,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x86,
 		Exec:                STX,
 	},
+	0x87: Instruction{
+		Bytes:               2,
+		Cycles:              3,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPage,
+		Assembly:            "*SAX",
+		Opcode:              0x87,
+		Exec:                SAX,
+	},
 	0x88: Instruction{
 		Bytes:               1,
 		Cycles:              2,
@@ -885,6 +1164,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "DEY",
 		Opcode:              0x88,
 		Exec:                DEY,
+	},
+	0x89: Instruction{
+		Bytes:               2,
+		Cycles:              2,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Immediate,
+		Assembly:            "*NOP",
+		Opcode:              0x89,
+		Exec:                NOP,
 	},
 	0x8A: Instruction{
 		Bytes:               1,
@@ -921,6 +1209,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "STX",
 		Opcode:              0x8E,
 		Exec:                STX,
+	},
+	0x8F: Instruction{
+		Bytes:               3,
+		Cycles:              4,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Absolute,
+		Assembly:            "*SAX",
+		Opcode:              0x8F,
+		Exec:                SAX,
 	},
 	0x90: Instruction{
 		Bytes:               2,
@@ -966,6 +1263,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "STA",
 		Opcode:              0x96,
 		Exec:                STX,
+	},
+	0x97: Instruction{
+		Bytes:               2,
+		Cycles:              4,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPageY,
+		Assembly:            "*SAX",
+		Opcode:              0x97,
+		Exec:                SAX,
 	},
 	0x98: Instruction{
 		Bytes:               1,
@@ -1030,6 +1336,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0xA2,
 		Exec:                LDX,
 	},
+	0xA3: Instruction{
+		Bytes:               2,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndexedIndirect,
+		Assembly:            "*LAX",
+		Opcode:              0xA3,
+		Exec:                LAX,
+	},
 	0xA4: Instruction{
 		Bytes:               2,
 		Cycles:              3,
@@ -1056,6 +1371,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "LDX",
 		Opcode:              0xA6,
 		Exec:                LDX,
+	},
+	0xA7: Instruction{
+		Bytes:               2,
+		Cycles:              3,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPage,
+		Assembly:            "*LAX",
+		Opcode:              0xA7,
+		Exec:                LAX,
 	},
 	0xA8: Instruction{
 		Bytes:               1,
@@ -1111,6 +1435,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0xAE,
 		Exec:                LDX,
 	},
+	0xAF: Instruction{
+		Bytes:               3,
+		Cycles:              4,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Absolute,
+		Assembly:            "*LAX",
+		Opcode:              0xAF,
+		Exec:                LAX,
+	},
 	0xB0: Instruction{
 		Bytes:               2,
 		Cycles:              2,
@@ -1128,6 +1461,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "LDA",
 		Opcode:              0xB1,
 		Exec:                LDA,
+	},
+	0xB3: Instruction{
+		Bytes:               2,
+		Cycles:              5,
+		AddCycleOnPageCross: true,
+		AddressingMode:      IndirectIndexed,
+		Assembly:            "*LAX",
+		Opcode:              0xB3,
+		Exec:                LAX,
 	},
 	0xB4: Instruction{
 		Bytes:               2,
@@ -1155,6 +1497,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "LDX",
 		Opcode:              0xB6,
 		Exec:                LDX,
+	},
+	0xB7: Instruction{
+		Bytes:               2,
+		Cycles:              4,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPageY,
+		Assembly:            "*LAX",
+		Opcode:              0xB7,
+		Exec:                LAX,
 	},
 	0xB8: Instruction{
 		Bytes:               1,
@@ -1210,6 +1561,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0xBE,
 		Exec:                LDX,
 	},
+	0xBF: Instruction{
+		Bytes:               3,
+		Cycles:              4,
+		AddCycleOnPageCross: true,
+		AddressingMode:      AbsoluteY,
+		Assembly:            "*LAX",
+		Opcode:              0xBF,
+		Exec:                LAX,
+	},
 	0xC0: Instruction{
 		Bytes:               2,
 		Cycles:              2,
@@ -1227,6 +1587,24 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "CMP",
 		Opcode:              0xC1,
 		Exec:                CMP,
+	},
+	0xC2: Instruction{
+		Bytes:               2,
+		Cycles:              2,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Immediate,
+		Assembly:            "*NOP",
+		Opcode:              0xC2,
+		Exec:                NOP,
+	},
+	0xC3: Instruction{
+		Bytes:               2,
+		Cycles:              8,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndexedIndirect,
+		Assembly:            "*DCP",
+		Opcode:              0xC3,
+		Exec:                DCP,
 	},
 	0xC4: Instruction{
 		Bytes:               2,
@@ -1254,6 +1632,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "DEC",
 		Opcode:              0xC6,
 		Exec:                DEC,
+	},
+	0xC7: Instruction{
+		Bytes:               2,
+		Cycles:              5,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPage,
+		Assembly:            "*DCP",
+		Opcode:              0xC7,
+		Exec:                DCP,
 	},
 	0xC8: Instruction{
 		Bytes:               1,
@@ -1309,6 +1696,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0xCE,
 		Exec:                DEC,
 	},
+	0xCF: Instruction{
+		Bytes:               3,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Absolute,
+		Assembly:            "*DCP",
+		Opcode:              0xCF,
+		Exec:                DCP,
+	},
 	0xD0: Instruction{
 		Bytes:               2,
 		Cycles:              2,
@@ -1324,15 +1720,24 @@ var instructionMap = map[uint8]Instruction{
 		AddCycleOnPageCross: true,
 		AddressingMode:      IndirectIndexed,
 		Assembly:            "CMP",
-		Opcode:              0x90,
+		Opcode:              0xD1,
 		Exec:                CMP,
+	},
+	0xD3: Instruction{
+		Bytes:               2,
+		Cycles:              8,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndirectIndexed,
+		Assembly:            "*DCP",
+		Opcode:              0xD3,
+		Exec:                DCP,
 	},
 	0xD4: Instruction{
 		Bytes:               2,
-		Cycles:              2,
+		Cycles:              4,
 		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		AddressingMode:      ZeroPageX,
+		Assembly:            "*NOP",
 		Opcode:              0xD4,
 		Exec:                NOP,
 	},
@@ -1353,6 +1758,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "DEC",
 		Opcode:              0xD6,
 		Exec:                DEC,
+	},
+	0xD7: Instruction{
+		Bytes:               2,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPageX,
+		Assembly:            "*DCP",
+		Opcode:              0xD7,
+		Exec:                DCP,
 	},
 	0xD8: Instruction{
 		Bytes:               1,
@@ -1377,16 +1791,25 @@ var instructionMap = map[uint8]Instruction{
 		Cycles:              2,
 		AddCycleOnPageCross: false,
 		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		Assembly:            "*NOP",
 		Opcode:              0xDA,
 		Exec:                NOP,
 	},
+	0xDB: Instruction{
+		Bytes:               3,
+		Cycles:              7,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteY,
+		Assembly:            "*DCP",
+		Opcode:              0xDB,
+		Exec:                DCP,
+	},
 	0xDC: Instruction{
 		Bytes:               3,
-		Cycles:              2,
-		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		Cycles:              4,
+		AddCycleOnPageCross: true,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*NOP",
 		Opcode:              0xDC,
 		Exec:                NOP,
 	},
@@ -1408,6 +1831,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0xDE,
 		Exec:                DEC,
 	},
+	0xDF: Instruction{
+		Bytes:               3,
+		Cycles:              7,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*DCP",
+		Opcode:              0xDF,
+		Exec:                DCP,
+	},
 	0xE0: Instruction{
 		Bytes:               2,
 		Cycles:              2,
@@ -1425,6 +1857,24 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "SBC",
 		Opcode:              0xE1,
 		Exec:                SBC,
+	},
+	0xE2: Instruction{
+		Bytes:               2,
+		Cycles:              2,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Immediate,
+		Assembly:            "*NOP",
+		Opcode:              0xE2,
+		Exec:                NOP,
+	},
+	0xE3: Instruction{
+		Bytes:               2,
+		Cycles:              8,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndexedIndirect,
+		Assembly:            "*ISB",
+		Opcode:              0xE3,
+		Exec:                ISB,
 	},
 	0xE4: Instruction{
 		Bytes:               2,
@@ -1453,6 +1903,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0xE6,
 		Exec:                INC,
 	},
+	0xE7: Instruction{
+		Bytes:               2,
+		Cycles:              5,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPage,
+		Assembly:            "*ISB",
+		Opcode:              0xE7,
+		Exec:                ISB,
+	},
 	0xE8: Instruction{
 		Bytes:               1,
 		Cycles:              2,
@@ -1479,6 +1938,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "NOP",
 		Opcode:              0xEA,
 		Exec:                NOP,
+	},
+	0xEB: Instruction{
+		Bytes:               2,
+		Cycles:              2,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Immediate,
+		Assembly:            "*SBC",
+		Opcode:              0xEB,
+		Exec:                SBC,
 	},
 	0xEC: Instruction{
 		Bytes:               3,
@@ -1507,6 +1975,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0xEE,
 		Exec:                INC,
 	},
+	0xEF: Instruction{
+		Bytes:               3,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Absolute,
+		Assembly:            "*ISB",
+		Opcode:              0xEF,
+		Exec:                ISB,
+	},
 	0xF0: Instruction{
 		Bytes:               2,
 		Cycles:              2,
@@ -1525,12 +2002,21 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0xF1,
 		Exec:                SBC,
 	},
+	0xF3: Instruction{
+		Bytes:               2,
+		Cycles:              8,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndirectIndexed,
+		Assembly:            "*ISB",
+		Opcode:              0xF3,
+		Exec:                ISB,
+	},
 	0xF4: Instruction{
 		Bytes:               2,
-		Cycles:              2,
+		Cycles:              4,
 		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		AddressingMode:      ZeroPageX,
+		Assembly:            "*NOP",
 		Opcode:              0xF4,
 		Exec:                NOP,
 	},
@@ -1542,6 +2028,24 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "SBC",
 		Opcode:              0xF5,
 		Exec:                SBC,
+	},
+	0xF6: Instruction{
+		Bytes:               2,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPageX,
+		Assembly:            "INC",
+		Opcode:              0xF6,
+		Exec:                INC,
+	},
+	0xF7: Instruction{
+		Bytes:               2,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      ZeroPageX,
+		Assembly:            "*ISB",
+		Opcode:              0xF7,
+		Exec:                ISB,
 	},
 	0xF8: Instruction{
 		Bytes:               1,
@@ -1566,16 +2070,25 @@ var instructionMap = map[uint8]Instruction{
 		Cycles:              2,
 		AddCycleOnPageCross: false,
 		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		Assembly:            "*NOP",
 		Opcode:              0xFA,
 		Exec:                NOP,
 	},
+	0xFB: Instruction{
+		Bytes:               3,
+		Cycles:              7,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteY,
+		Assembly:            "*ISB",
+		Opcode:              0xFB,
+		Exec:                ISB,
+	},
 	0xFC: Instruction{
 		Bytes:               3,
-		Cycles:              2,
-		AddCycleOnPageCross: false,
-		AddressingMode:      Implied,
-		Assembly:            "NOP",
+		Cycles:              4,
+		AddCycleOnPageCross: true,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*NOP",
 		Opcode:              0xFC,
 		Exec:                NOP,
 	},
@@ -1597,14 +2110,14 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0xFE,
 		Exec:                INC,
 	},
-	0xF6: Instruction{
-		Bytes:               2,
-		Cycles:              6,
+	0xFF: Instruction{
+		Bytes:               3,
+		Cycles:              7,
 		AddCycleOnPageCross: false,
-		AddressingMode:      ZeroPageX,
-		Assembly:            "INC",
-		Opcode:              0xF6,
-		Exec:                INC,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*ISB",
+		Opcode:              0xFF,
+		Exec:                ISB,
 	},
 }
 
@@ -1613,9 +2126,10 @@ var add = func(cpu *CPU, operand byte) {
 	accumulator := cpu.A
 	carry := cpu.flagToInt(cpu.CFlag)
 
-	cpu.A = accumulator + operand + carry
+	sum := uint16(accumulator) + uint16(operand) + uint16(carry)
+	cpu.A = byte(sum)
 
-	cpu.CFlag = cpu.A < accumulator
+	cpu.CFlag = sum > 0xFF
 
 	// Formula for setting the overflow flag taken from:
 	// http://www.righto.com/2012/12/the-6502-overflow-flag-explained.html
@@ -1930,6 +2444,57 @@ var TYA = func(cpu *CPU, context *InstructionContext) {
 	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
+// Unofficial opcodes. Most of these combine a read-modify-write instruction
+// with an ALU instruction on the same operand.
+// See: https://www.nesdev.org/wiki/CPU_unofficial_opcodes
+
+// DCP: DEC then CMP
+var DCP = func(cpu *CPU, context *InstructionContext) {
+	DEC(cpu, context)
+	CMP(cpu, context)
+}
+
+// ISB (also called ISC): INC then SBC
+var ISB = func(cpu *CPU, context *InstructionContext) {
+	INC(cpu, context)
+	SBC(cpu, context)
+}
+
+// LAX: LDA then TAX
+var LAX = func(cpu *CPU, context *InstructionContext) {
+	LDA(cpu, context)
+	cpu.X = cpu.A
+}
+
+// RLA: ROL then AND
+var RLA = func(cpu *CPU, context *InstructionContext) {
+	ROL(cpu, context)
+	AND(cpu, context)
+}
+
+// RRA: ROR then ADC
+var RRA = func(cpu *CPU, context *InstructionContext) {
+	ROR(cpu, context)
+	ADC(cpu, context)
+}
+
+// SAX: store A AND X, without affecting any flags
+var SAX = func(cpu *CPU, context *InstructionContext) {
+	cpu.Memory.Write(context.Address, cpu.A&cpu.X)
+}
+
+// SLO: ASL then ORA
+var SLO = func(cpu *CPU, context *InstructionContext) {
+	ASL(cpu, context)
+	ORA(cpu, context)
+}
+
+// SRE: LSR then EOR
+var SRE = func(cpu *CPU, context *InstructionContext) {
+	LSR(cpu, context)
+	EOR(cpu, context)
+}
+
 func fakeFunctionNeverCalled() {
 	fmt.Println("So i can keep fmt imported, lol")
 }
@@ -1947,8 +2512,8 @@ func branchRelative(cpu *CPU, context *InstructionContext) {
 	branchLocation = cpu.PC + uint16(relativeAddress)
 
 	if (branchLocation & 0xFF00) != (cpu.PC & 0xFF00) {
-		// page crossed
-		cpu.Cycles += 2
+		// page crossed: one more cycle on top of the one for taking the branch
+		cpu.Cycles += 1
 	}
 
 	cpu.PC = branchLocation

@@ -5,94 +5,95 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 )
 
-func setupCpu() *CPU {
-	cpu := loadTestRom()
-	cpu.Debug = true
+type cpuState struct {
+	PC     uint16
+	A      uint8
+	X      uint8
+	Y      uint8
+	P      uint8
+	SP     uint8
+	Cycles uint
+}
 
-	return cpu
+func (s cpuState) String() string {
+	return fmt.Sprintf("PC:%04X A:%02X X:%02X Y:%02X P:%02X SP:%02X CYC:%d",
+		s.PC, s.A, s.X, s.Y, s.P, s.SP, s.Cycles)
+}
+
+func parseHex(t *testing.T, line string, field string, bits int) uint64 {
+	value, err := strconv.ParseUint(field, 16, bits)
+	if err != nil {
+		t.Fatalf("could not parse %q in log line: %s", field, line)
+	}
+	return value
+}
+
+// parseLogLine reads the CPU state from a line of nestest.log, e.g.
+// C000  4C F5 C5  JMP $C5F5                       A:00 X:00 Y:00 P:24 SP:FD PPU:  0,  0 CYC:7
+func parseLogLine(t *testing.T, line string) cpuState {
+	cycles, err := strconv.ParseUint(strings.TrimSpace(line[strings.Index(line, "CYC:")+4:]), 10, 64)
+	if err != nil {
+		t.Fatalf("could not parse cycles in log line: %s", line)
+	}
+
+	return cpuState{
+		PC:     uint16(parseHex(t, line, line[0:4], 16)),
+		A:      uint8(parseHex(t, line, line[50:52], 8)),
+		X:      uint8(parseHex(t, line, line[55:57], 8)),
+		Y:      uint8(parseHex(t, line, line[60:62], 8)),
+		P:      uint8(parseHex(t, line, line[65:67], 8)),
+		SP:     uint8(parseHex(t, line, line[71:73], 8)),
+		Cycles: uint(cycles),
+	}
 }
 
 func TestFixtureRom(t *testing.T) {
-	var pc, a, x, y, sp, flags uint64
-	var fail = false
-
-	// Read File
 	logFile, err := os.Open("nestest.log")
 	if err != nil {
-		panic(err)
+		t.Fatal(err)
 	}
 	defer logFile.Close()
 
+	cpu := loadTestRom()
+	// The reset sequence takes 7 cycles before the first instruction
+	cpu.Cycles = 7
+
 	scanner := bufio.NewScanner(logFile)
-
-	cpu := setupCpu()
-
-	for scanner.Scan() {
-
+	for lineNumber := 1; scanner.Scan(); lineNumber++ {
 		line := scanner.Text()
-
-		if pc, err = strconv.ParseUint(line[0:4], 16, 64); err != nil {
-			fmt.Println("Error parsing pc")
+		expected := parseLogLine(t, line)
+		actual := cpuState{
+			PC:     cpu.PC,
+			A:      cpu.A,
+			X:      cpu.X,
+			Y:      cpu.Y,
+			P:      cpu.flagsToByte(),
+			SP:     cpu.SP,
+			Cycles: cpu.Cycles,
 		}
 
-		if a, err = strconv.ParseUint(line[50:52], 16, 64); err != nil {
-			fmt.Println("Error parsing accumulator")
-		}
-
-		if x, err = strconv.ParseUint(line[55:57], 16, 64); err != nil {
-			fmt.Println("Error parsing x register")
-		}
-
-		if y, err = strconv.ParseUint(line[60:62], 16, 64); err != nil {
-			fmt.Println("Error parsing y register")
-		}
-
-		if flags, err = strconv.ParseUint(line[65:67], 16, 64); err != nil {
-			fmt.Println("Error parsing flags values")
-		}
-
-		if sp, err = strconv.ParseUint(line[71:73], 16, 64); err != nil {
-			fmt.Println("Error parsing stack pointer values")
-		}
-
-		if a != uint64(cpu.A) {
-			fmt.Printf("Accumulator value wrong, expected %X but got %X\n", a, cpu.A)
-			fail = true
-		}
-
-		if pc != uint64(cpu.PC) {
-			fmt.Printf("PC value wrong, expected %X but got %X\n", pc, cpu.PC)
-			fail = true
-		}
-
-		if x != uint64(cpu.X) {
-			fmt.Printf("X value wrong, expected %X but got %X\n", x, cpu.X)
-			fail = true
-		}
-
-		if y != uint64(cpu.Y) {
-			fmt.Printf("Y value wrong, expected %X but got %X\n", y, cpu.Y)
-			fail = true
-		}
-
-		if flags != uint64(cpu.flagsToByte()) {
-			fmt.Printf("Flags value wrong, expected %X but got %X\n", flags, cpu.flagsToByte())
-			fail = true
-		}
-
-		if sp != uint64(cpu.SP) {
-			fmt.Printf("SP value wrong, expected %X but got %X\n", sp, cpu.SP)
-			fail = true
+		if actual != expected {
+			t.Fatalf("mismatch at nestest.log line %d:\n%s\nexpected %v\n     got %v",
+				lineNumber, line, expected, actual)
 		}
 
 		cpu.Exec()
+	}
 
-		if fail {
-			os.Exit(1)
-		}
+	if err := scanner.Err(); err != nil {
+		t.Fatal(err)
+	}
 
+	// nestest stores the number of the first failing test in $02 (official
+	// opcodes) and $03 (unofficial opcodes), or 0 if everything passed
+	if code := cpu.Memory.Read(0x02); code != 0 {
+		t.Errorf("nestest reported official opcode failure $%02X", code)
+	}
+	if code := cpu.Memory.Read(0x03); code != 0 {
+		t.Errorf("nestest reported unofficial opcode failure $%02X", code)
 	}
 }

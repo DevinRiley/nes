@@ -777,6 +777,42 @@ func TestIndexedIndirectWrapsInZeroPage(t *testing.T) {
 	}
 }
 
+func TestADCCarryWhenOperandAndCarryWrap(t *testing.T) {
+	// $FF + $FF + carry = $1FF, so A is $FF and carry is set
+	cpu := newTestCPU()
+	cpu.A = 0xFF
+	cpu.CFlag = true
+	cpu.Memory.Write(0, 0x69)
+	cpu.Memory.Write(1, 0xFF)
+	cpu.Exec()
+
+	if cpu.A != 0xFF {
+		t.Error("failed to give correct Accumulator value, gave", cpu.A)
+	}
+
+	if cpu.CFlag != true {
+		t.Error("did not set carry flag")
+	}
+}
+
+func TestSBCZeroWithCarryKeepsCarry(t *testing.T) {
+	// $FF - $00 with no borrow is $FF, and carry stays set (no borrow)
+	cpu := newTestCPU()
+	cpu.A = 0xFF
+	cpu.CFlag = true
+	cpu.Memory.Write(0, 0xE9)
+	cpu.Memory.Write(1, 0x00)
+	cpu.Exec()
+
+	if cpu.A != 0xFF {
+		t.Error("failed to give correct Accumulator value, gave", cpu.A)
+	}
+
+	if cpu.CFlag != true {
+		t.Error("did not keep carry flag set")
+	}
+}
+
 func TestADCIndexedIndirect(t *testing.T) {
 	cpu := newTestCPU()
 	cpu.A = 0x05
@@ -1034,7 +1070,7 @@ func TestBCCWithPageCross(t *testing.T) {
 	cpu.Memory.Write(0xF2, 0x0F)
 	cpu.Exec()
 
-	if cpu.Cycles != 5 {
+	if cpu.Cycles != 4 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
@@ -1096,7 +1132,7 @@ func TestBCSWithPageCross(t *testing.T) {
 	cpu.Memory.Write(0xF2, 0x0F)
 	cpu.Exec()
 
-	if cpu.Cycles != 5 {
+	if cpu.Cycles != 4 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
@@ -1158,7 +1194,7 @@ func TestBEQWithPageCross(t *testing.T) {
 	cpu.Memory.Write(0xF2, 0x0F)
 	cpu.Exec()
 
-	if cpu.Cycles != 5 {
+	if cpu.Cycles != 4 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
@@ -1292,7 +1328,7 @@ func TestBMIWithPageCross(t *testing.T) {
 	cpu.Memory.Write(0xF2, 0x0F)
 	cpu.Exec()
 
-	if cpu.Cycles != 5 {
+	if cpu.Cycles != 4 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
@@ -1341,7 +1377,7 @@ func TestBNEWithPageCross(t *testing.T) {
 		t.Error("failed to correctly set PC, got", cpu.PC)
 	}
 
-	if cpu.Cycles != 5 {
+	if cpu.Cycles != 4 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
@@ -1407,7 +1443,7 @@ func TestBPLWithPageCross(t *testing.T) {
 		t.Error("failed to correctly set PC, got", cpu.PC)
 	}
 
-	if cpu.Cycles != 5 {
+	if cpu.Cycles != 4 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
@@ -1473,7 +1509,7 @@ func TestBVCWithPageCross(t *testing.T) {
 		t.Error("failed to correctly set PC, got", cpu.PC)
 	}
 
-	if cpu.Cycles != 5 {
+	if cpu.Cycles != 4 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
@@ -1539,7 +1575,7 @@ func TestBVSWithPageCross(t *testing.T) {
 		t.Error("failed to correctly set PC, got", cpu.PC)
 	}
 
-	if cpu.Cycles != 5 {
+	if cpu.Cycles != 4 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
