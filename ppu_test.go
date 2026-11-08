@@ -373,3 +373,70 @@ func TestNestestMenu(t *testing.T) {
 		t.Error("menu text was not rendered")
 	}
 }
+
+// newTestConsole returns a console running the given program from $8000.
+func newTestConsole(t *testing.T, program ...byte) *Console {
+	prg := make([]byte, 0x4000)
+	copy(prg, program)
+	prg[0x3FFC] = 0x00 // reset vector: $8000
+	prg[0x3FFD] = 0x80
+
+	console, err := NewConsole(&ROM{PRGData: prg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return console
+}
+
+func TestConsoleCatchesPPUUpBeforeRegisterRead(t *testing.T) {
+	console := newTestConsole(t, 0xAD, 0x02, 0x20) // LDA $2002
+	// vblank starts when the PPU processes dot 1 of scanline 241
+	console.PPU.Scanline = 241
+	console.PPU.Dot = 0
+
+	console.Step()
+
+	// LDA absolute reads on its 4th cycle, 9 dots after the instruction
+	// starts, by which point vblank has begun
+	if console.CPU.A&statusVBlank == 0 {
+		t.Errorf("LDA $2002 should see vblank, got %02X", console.CPU.A)
+	}
+	if console.PPU.Dot != 12 {
+		t.Error("PPU should end the instruction 12 dots later, at dot", console.PPU.Dot)
+	}
+}
+
+func TestConsoleRegisterReadBeforeVBlank(t *testing.T) {
+	console := newTestConsole(t, 0xAD, 0x02, 0x20) // LDA $2002
+	// the read happens 9 dots in, one dot before vblank starts
+	console.PPU.Scanline = 240
+	console.PPU.Dot = 333
+
+	console.Step()
+
+	if console.CPU.A&statusVBlank != 0 {
+		t.Errorf("LDA $2002 should not see vblank yet, got %02X", console.CPU.A)
+	}
+	if console.PPU.status&statusVBlank == 0 {
+		t.Error("vblank should have started by the end of the instruction")
+	}
+}
+
+func TestConsoleCatchesPPUUpBeforeRegisterWrite(t *testing.T) {
+	// LDA #$00, STA $2000: disables NMI on the STA's 4th cycle
+	console := newTestConsole(t, 0xA9, 0x00, 0x8D, 0x00, 0x20)
+	console.Step()
+	console.PPU.WriteRegister(0x2000, ctrlNMIEnable)
+	// put the STA's write 9 dots in, after vblank starts at dot 1
+	console.PPU.Scanline = 241
+	console.PPU.Dot = 0
+
+	console.Step()
+
+	if console.PPU.ctrl&ctrlNMIEnable != 0 {
+		t.Error("STA $2000 did not disable NMI")
+	}
+	if !console.PPU.TakeNMI() {
+		t.Error("NMI should fire before the write that disables it")
+	}
+}

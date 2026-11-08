@@ -31,10 +31,14 @@ type Bus struct {
 
 	// CPU cycles owed for an OAM DMA, which halts the CPU while it runs
 	DMACycles uint
+
+	// Called before every PPU register access, so the console can run the
+	// PPU up to the moment of the access
+	BeforePPUAccess func()
 }
 
 func NewBus(mapper Mapper) *Bus {
-	return &Bus{Mapper: mapper, PPU: NewPPU(mapper)}
+	return &Bus{Mapper: mapper, PPU: NewPPU(mapper), BeforePPUAccess: func() {}}
 }
 
 func (bus *Bus) Read(address uint16) byte {
@@ -42,6 +46,7 @@ func (bus *Bus) Read(address uint16) byte {
 	case address < 0x2000:
 		return bus.RAM[address&0x07FF]
 	case address < 0x4000:
+		bus.BeforePPUAccess()
 		return bus.PPU.ReadRegister(address)
 	case address == 0x4016:
 		// the upper bits are open bus, which is usually $40
@@ -61,6 +66,7 @@ func (bus *Bus) Write(address uint16, value byte) {
 	case address < 0x2000:
 		bus.RAM[address&0x07FF] = value
 	case address < 0x4000:
+		bus.BeforePPUAccess()
 		bus.PPU.WriteRegister(address, value)
 	case address == 0x4014:
 		bus.oamDMA(value)

@@ -19,8 +19,12 @@ type CPU struct {
 	ZFlag  bool // zero flag
 	CFlag  bool // carry flag
 	Cycles uint
-	Memory Memory
-	Debug  bool
+	// The cycle the current instruction reads or writes its operand on,
+	// which for almost every instruction is its last cycle. The console
+	// uses this to catch the PPU up before a PPU register access.
+	AccessCycle uint
+	Memory      Memory
+	Debug       bool
 }
 
 func (cpu *CPU) Print() {
@@ -57,12 +61,15 @@ func (cpu *CPU) Exec() {
 		cpu.PrintTest(instruction)
 	}
 
+	cycles := instruction.Cycles
+	if context.PageCrossed && instruction.AddCycleOnPageCross {
+		cycles += 1
+	}
+	cpu.AccessCycle = cpu.Cycles + cycles - 1
+
 	cpu.PC += instruction.Bytes
 	instruction.Exec(cpu, context)
-	cpu.Cycles += instruction.Cycles
-	if context.PageCrossed && instruction.AddCycleOnPageCross {
-		cpu.Cycles += 1
-	}
+	cpu.Cycles += cycles
 }
 
 // Reset starts the CPU the way the console does at power on: it loads the

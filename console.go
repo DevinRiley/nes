@@ -2,10 +2,18 @@ package main
 
 // Console wires the CPU, PPU, and cartridge together and keeps their clocks
 // in step: the PPU runs 3 dots for every CPU cycle.
+//
+// The CPU runs a whole instruction at a time and the PPU catches up
+// afterwards. When an instruction touches a PPU register, the PPU is first
+// caught up to the cycle of that access, so the CPU sees (and changes) the
+// PPU at the right moment instead of at the start of the instruction.
 type Console struct {
 	CPU *CPU
 	PPU *PPU
 	Bus *Bus
+
+	// The CPU cycle the PPU has been run up to
+	ppuCycle uint
 }
 
 func NewConsole(rom *ROM) (*Console, error) {
@@ -18,13 +26,16 @@ func NewConsole(rom *ROM) (*Console, error) {
 	cpu := NewCPU(bus)
 	cpu.Reset()
 
-	return &Console{CPU: cpu, PPU: bus.PPU, Bus: bus}, nil
+	console := &Console{CPU: cpu, PPU: bus.PPU, Bus: bus, ppuCycle: cpu.Cycles}
+	bus.BeforePPUAccess = func() {
+		console.runPPUTo(cpu.AccessCycle)
+	}
+
+	return console, nil
 }
 
 // Step runs one CPU instruction (or interrupt), then catches the PPU up.
 func (c *Console) Step() {
-	start := c.CPU.Cycles
-
 	if c.PPU.TakeNMI() {
 		c.CPU.NMI()
 	} else {
@@ -35,8 +46,16 @@ func (c *Console) Step() {
 	c.CPU.Cycles += c.Bus.DMACycles
 	c.Bus.DMACycles = 0
 
-	for i := uint(0); i < (c.CPU.Cycles-start)*3; i++ {
+	c.runPPUTo(c.CPU.Cycles)
+}
+
+// runPPUTo runs the PPU until it reaches the given CPU cycle.
+func (c *Console) runPPUTo(cycle uint) {
+	for c.ppuCycle < cycle {
 		c.PPU.Step()
+		c.PPU.Step()
+		c.PPU.Step()
+		c.ppuCycle++
 	}
 }
 
