@@ -26,19 +26,27 @@ type Bus struct {
 	RAM         [0x0800]byte
 	Mapper      Mapper
 	PPU         *PPU
+	APU         *APU
 	Controller1 Controller
 	Controller2 Controller
 
-	// CPU cycles owed for an OAM DMA, which halts the CPU while it runs
+	// CPU cycles owed for DMA (OAM DMA and DMC sample fetches), which halts
+	// the CPU while it runs
 	DMACycles uint
 
-	// Called before every PPU register access, so the console can run the
-	// PPU up to the moment of the access
-	BeforePPUAccess func()
+	// Called before every PPU and APU register access, so the console can
+	// run them up to the moment of the access
+	CatchUp func()
 }
 
 func NewBus(mapper Mapper) *Bus {
-	return &Bus{Mapper: mapper, PPU: NewPPU(mapper), BeforePPUAccess: func() {}}
+	bus := &Bus{Mapper: mapper, PPU: NewPPU(mapper), APU: NewAPU(), CatchUp: func() {}}
+	// Each DMC sample fetch halts the CPU for about 4 cycles
+	bus.APU.ReadMemory = func(address uint16) byte {
+		bus.DMACycles += 4
+		return bus.Read(address)
+	}
+	return bus
 }
 
 func (bus *Bus) Read(address uint16) byte {
@@ -46,15 +54,18 @@ func (bus *Bus) Read(address uint16) byte {
 	case address < 0x2000:
 		return bus.RAM[address&0x07FF]
 	case address < 0x4000:
-		bus.BeforePPUAccess()
+		bus.CatchUp()
 		return bus.PPU.ReadRegister(address)
+	case address == 0x4015:
+		bus.CatchUp()
+		return bus.APU.ReadStatus()
 	case address == 0x4016:
 		// the upper bits are open bus, which is usually $40
 		return 0x40 | bus.Controller1.Read()
 	case address == 0x4017:
 		return 0x40 | bus.Controller2.Read()
 	case address < 0x4020:
-		// TODO: APU registers
+		// the other APU registers are write only
 		return 0
 	default:
 		return bus.Mapper.Read(address)
@@ -66,7 +77,7 @@ func (bus *Bus) Write(address uint16, value byte) {
 	case address < 0x2000:
 		bus.RAM[address&0x07FF] = value
 	case address < 0x4000:
-		bus.BeforePPUAccess()
+		bus.CatchUp()
 		bus.PPU.WriteRegister(address, value)
 	case address == 0x4014:
 		bus.oamDMA(value)
@@ -74,8 +85,11 @@ func (bus *Bus) Write(address uint16, value byte) {
 		// both controllers share the strobe line
 		bus.Controller1.Write(value)
 		bus.Controller2.Write(value)
+	case address < 0x4018:
+		bus.CatchUp()
+		bus.APU.WriteRegister(address, value)
 	case address < 0x4020:
-		// TODO: APU registers
+		// unused: CPU test mode registers
 	default:
 		bus.Mapper.Write(address, value)
 	}

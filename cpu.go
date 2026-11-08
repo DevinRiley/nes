@@ -84,14 +84,26 @@ func (cpu *CPU) Reset() {
 }
 
 // NMI handles a non-maskable interrupt, which the PPU sends at the start of
-// vblank. Like BRK it pushes the PC and status flags, but with the B flag
-// clear, and jumps through the vector at $FFFA-$FFFB.
-// See: https://www.nesdev.org/wiki/CPU_interrupts
+// vblank. It jumps through the vector at $FFFA-$FFFB.
 func (cpu *CPU) NMI() {
+	cpu.interrupt(0xFFFA)
+}
+
+// IRQ handles a maskable interrupt, from the APU or a mapper. It jumps
+// through the vector at $FFFE-$FFFF. The caller checks the I flag, since
+// the IRQ line stays asserted until the interrupt is acknowledged.
+func (cpu *CPU) IRQ() {
+	cpu.interrupt(0xFFFE)
+}
+
+// Like BRK, interrupts push the PC and status flags, but with the B flag
+// clear.
+// See: https://www.nesdev.org/wiki/CPU_interrupts
+func (cpu *CPU) interrupt(vector uint16) {
 	cpu.stackPush16(cpu.PC)
 	cpu.stackPush(cpu.flagsToByte()&^0x10 | 0x20)
 	cpu.IFlag = true
-	cpu.PC = cpu.read16(0xFFFA)
+	cpu.PC = cpu.read16(vector)
 	cpu.Cycles += 7
 }
 

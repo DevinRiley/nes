@@ -3,17 +3,19 @@ package main
 // Console wires the CPU, PPU, and cartridge together and keeps their clocks
 // in step: the PPU runs 3 dots for every CPU cycle.
 //
-// The CPU runs a whole instruction at a time and the PPU catches up
-// afterwards. When an instruction touches a PPU register, the PPU is first
-// caught up to the cycle of that access, so the CPU sees (and changes) the
-// PPU at the right moment instead of at the start of the instruction.
+// The CPU runs a whole instruction at a time and the PPU and APU catch up
+// afterwards. When an instruction touches a PPU or APU register, they are
+// first caught up to the cycle of that access, so the CPU sees (and
+// changes) them at the right moment instead of at the start of the
+// instruction.
 type Console struct {
 	CPU *CPU
 	PPU *PPU
+	APU *APU
 	Bus *Bus
 
-	// The CPU cycle the PPU has been run up to
-	ppuCycle uint
+	// The CPU cycle the PPU and APU have been run up to
+	cycle uint
 }
 
 func NewConsole(rom *ROM) (*Console, error) {
@@ -26,36 +28,41 @@ func NewConsole(rom *ROM) (*Console, error) {
 	cpu := NewCPU(bus)
 	cpu.Reset()
 
-	console := &Console{CPU: cpu, PPU: bus.PPU, Bus: bus, ppuCycle: cpu.Cycles}
-	bus.BeforePPUAccess = func() {
-		console.runPPUTo(cpu.AccessCycle)
+	console := &Console{CPU: cpu, PPU: bus.PPU, APU: bus.APU, Bus: bus, cycle: cpu.Cycles}
+	bus.CatchUp = func() {
+		console.runTo(cpu.AccessCycle)
 	}
 
 	return console, nil
 }
 
-// Step runs one CPU instruction (or interrupt), then catches the PPU up.
+// Step runs one CPU instruction (or interrupt), then catches the PPU and
+// APU up.
 func (c *Console) Step() {
-	if c.PPU.TakeNMI() {
+	switch {
+	case c.PPU.TakeNMI():
 		c.CPU.NMI()
-	} else {
+	case c.APU.IRQ() && !c.CPU.IFlag:
+		c.CPU.IRQ()
+	default:
 		c.CPU.Exec()
 	}
 
-	// OAM DMA halts the CPU while it copies sprites
+	// DMA halts the CPU while it copies sprites or fetches DMC samples
 	c.CPU.Cycles += c.Bus.DMACycles
 	c.Bus.DMACycles = 0
 
-	c.runPPUTo(c.CPU.Cycles)
+	c.runTo(c.CPU.Cycles)
 }
 
-// runPPUTo runs the PPU until it reaches the given CPU cycle.
-func (c *Console) runPPUTo(cycle uint) {
-	for c.ppuCycle < cycle {
+// runTo runs the PPU and APU until they reach the given CPU cycle.
+func (c *Console) runTo(cycle uint) {
+	for c.cycle < cycle {
 		c.PPU.Step()
 		c.PPU.Step()
 		c.PPU.Step()
-		c.ppuCycle++
+		c.APU.Step()
+		c.cycle++
 	}
 }
 
