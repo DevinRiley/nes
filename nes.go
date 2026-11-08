@@ -5,13 +5,17 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 )
 
+// Mirroring is how the PPU's 2KB of nametable RAM is mapped onto its four
+// nametables. The values match bit 0 of the iNES flags 6 byte.
+// See: https://www.nesdev.org/wiki/Mirroring
 type Mirroring int
 
 const (
-	Vertical Mirroring = iota
-	Horizontal
+	Horizontal Mirroring = iota // $2000 = $2400 and $2800 = $2C00
+	Vertical                    // $2000 = $2800 and $2400 = $2C00
 )
 
 type TVSystem int
@@ -33,6 +37,7 @@ type ROM struct {
 	PRGSize         uint
 	CHRSize         uint
 	PRGData         []byte
+	CHRData         []byte
 }
 
 // ## Flags 6 #
@@ -170,7 +175,23 @@ func parseRom(file io.Reader) (*ROM, error) {
 		return nil, fmt.Errorf("reading PRG data: %w", err)
 	}
 
+	// read in CHR Data. A CHR size of 0 means the cartridge has CHR RAM instead
+	rom.CHRData = make([]byte, rom.CHRSize)
+	if _, err := io.ReadFull(file, rom.CHRData); err != nil {
+		return nil, fmt.Errorf("reading CHR data: %w", err)
+	}
+
 	return &rom, nil
+}
+
+func loadRom(path string) (*ROM, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	return parseRom(file)
 }
 
 func printRom(rom *ROM) {
@@ -178,15 +199,9 @@ func printRom(rom *ROM) {
 }
 
 func loadTestRom() *CPU {
-	romFile, err := os.Open("nestest.nes")
+	rom, err := loadRom("nestest.nes")
 	if err != nil {
-		panic(fmt.Sprintf("Could not read rom file: %v", err))
-	}
-	defer romFile.Close()
-
-	rom, err := parseRom(romFile)
-	if err != nil {
-		panic(fmt.Sprintf("Error parsing rom: %v", err))
+		panic(fmt.Sprintf("Error loading rom: %v", err))
 	}
 
 	mapper, err := NewMapper(rom)
@@ -202,13 +217,25 @@ func loadTestRom() *CPU {
 }
 
 func main() {
-	fmt.Println("Hello Nintendo World")
+	if len(os.Args) != 2 {
+		fmt.Fprintln(os.Stderr, "usage: nes <rom.nes>")
+		os.Exit(2)
+	}
 
-	cpu := loadTestRom()
-	cpu.Debug = true
-	cpu.Print()
+	rom, err := loadRom(os.Args[1])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error loading rom:", err)
+		os.Exit(1)
+	}
 
-	for i := 0; i < 1000; i++ {
-		cpu.Exec()
+	console, err := NewConsole(rom)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
+	if err := runWindow(console, filepath.Base(os.Args[1])); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }

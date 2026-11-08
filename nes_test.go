@@ -40,7 +40,7 @@ func TestGetChrRomSize(t *testing.T) {
 }
 
 func TestParseFlags6MirroringVertical(t *testing.T) {
-	flags := byte(0x00)
+	flags := byte(0x01)
 
 	mirroring := parseFlags6Mirroring(flags)
 
@@ -50,7 +50,7 @@ func TestParseFlags6MirroringVertical(t *testing.T) {
 }
 
 func TestParseFlags6MirroringHorizontal(t *testing.T) {
-	flags := byte(0x01)
+	flags := byte(0x00)
 
 	mirroring := parseFlags6Mirroring(flags)
 
@@ -242,8 +242,9 @@ func TestParseRom(t *testing.T) {
 		0x00, // Zero-filled
 		0x00, // Zero-filled
 	}
-	// Flags 6 says a 512-byte trainer comes before the PRG data
-	romData = append(romData, make([]byte, 512+0x0F*16384)...)
+	// Flags 6 says a 512-byte trainer comes before the PRG data, and CHR
+	// data follows it
+	romData = append(romData, make([]byte, 512+0x0F*16384+0x0A*8192)...)
 
 	rom, err := parseRom(bytes.NewBuffer(romData))
 	if err != nil {
@@ -254,6 +255,10 @@ func TestParseRom(t *testing.T) {
 		t.Error("Incorrect PRGData length")
 	}
 
+	if len(rom.CHRData) != 0x0A*8192 {
+		t.Error("Incorrect CHRData length")
+	}
+
 	if rom.PRGSize != 245760 {
 		t.Error("Incorrect PRGSize")
 	}
@@ -262,7 +267,7 @@ func TestParseRom(t *testing.T) {
 		t.Error("Incorrect CHRSize")
 	}
 
-	if rom.Mirroring != Horizontal {
+	if rom.Mirroring != Vertical {
 		t.Error("Incorrect Mirroring")
 	}
 

@@ -23,12 +23,18 @@ type Memory interface {
 //
 // See: https://www.nesdev.org/wiki/CPU_memory_map
 type Bus struct {
-	RAM    [0x0800]byte
-	Mapper Mapper
+	RAM         [0x0800]byte
+	Mapper      Mapper
+	PPU         *PPU
+	Controller1 Controller
+	Controller2 Controller
+
+	// CPU cycles owed for an OAM DMA, which halts the CPU while it runs
+	DMACycles uint
 }
 
 func NewBus(mapper Mapper) *Bus {
-	return &Bus{Mapper: mapper}
+	return &Bus{Mapper: mapper, PPU: NewPPU(mapper)}
 }
 
 func (bus *Bus) Read(address uint16) byte {
@@ -36,10 +42,14 @@ func (bus *Bus) Read(address uint16) byte {
 	case address < 0x2000:
 		return bus.RAM[address&0x07FF]
 	case address < 0x4000:
-		// TODO: PPU registers ($2000 + address&0x0007)
-		return 0
+		return bus.PPU.ReadRegister(address)
+	case address == 0x4016:
+		// the upper bits are open bus, which is usually $40
+		return 0x40 | bus.Controller1.Read()
+	case address == 0x4017:
+		return 0x40 | bus.Controller2.Read()
 	case address < 0x4020:
-		// TODO: APU and I/O registers
+		// TODO: APU registers
 		return 0
 	default:
 		return bus.Mapper.Read(address)
@@ -51,21 +61,44 @@ func (bus *Bus) Write(address uint16, value byte) {
 	case address < 0x2000:
 		bus.RAM[address&0x07FF] = value
 	case address < 0x4000:
-		// TODO: PPU registers ($2000 + address&0x0007)
+		bus.PPU.WriteRegister(address, value)
+	case address == 0x4014:
+		bus.oamDMA(value)
+	case address == 0x4016:
+		// both controllers share the strobe line
+		bus.Controller1.Write(value)
+		bus.Controller2.Write(value)
 	case address < 0x4020:
-		// TODO: APU and I/O registers
+		// TODO: APU registers
 	default:
 		bus.Mapper.Write(address, value)
 	}
 }
 
-// Mapper is the cartridge hardware that decides what lives in the CPU's
-// cartridge address space ($4020-$FFFF). Writes to ROM are how many mappers
-// receive bank switching commands.
+// oamDMA copies a 256 byte page of CPU memory ($XX00-$XXFF) into the PPU's
+// sprite memory. The CPU is halted for 513 cycles while this happens (514 if
+// it starts on an odd cycle, which we don't track).
+// See: https://www.nesdev.org/wiki/PPU_registers#OAMDMA
+func (bus *Bus) oamDMA(page byte) {
+	start := uint16(page) << 8
+	for i := uint16(0); i < 256; i++ {
+		bus.PPU.WriteOAM(bus.Read(start + i))
+	}
+	bus.DMACycles += 513
+}
+
+// Mapper is the cartridge hardware. It decides what lives in the CPU's
+// cartridge address space ($4020-$FFFF) through Read and Write, and in the
+// PPU's pattern tables ($0000-$1FFF) through PPURead and PPUWrite. Writes to
+// ROM are how many mappers receive bank switching commands, and some
+// mappers can change the nametable mirroring at runtime.
 //
 // See: https://www.nesdev.org/wiki/Mapper
 type Mapper interface {
 	Memory
+	PPURead(address uint16) byte
+	PPUWrite(address uint16, value byte)
+	Mirroring() Mirroring
 }
 
 func NewMapper(rom *ROM) (Mapper, error) {
@@ -79,12 +112,16 @@ func NewMapper(rom *ROM) (Mapper, error) {
 
 // NROM (mapper 0) has no bank switching. 16KB or 32KB of PRG ROM is mapped
 // at $8000-$FFFF, with a 16KB ROM mirrored into both halves. Some boards
-// also have 8KB of PRG RAM at $6000-$7FFF.
+// also have 8KB of PRG RAM at $6000-$7FFF. 8KB of CHR ROM is mapped into
+// the PPU's pattern tables, or 8KB of CHR RAM if the ROM has no CHR data.
 //
 // See: https://www.nesdev.org/wiki/NROM
 type NROM struct {
-	PRGROM []byte
-	PRGRAM [0x2000]byte
+	PRGROM    []byte
+	PRGRAM    [0x2000]byte
+	CHR       []byte
+	CHRIsRAM  bool
+	mirroring Mirroring
 }
 
 func NewNROM(rom *ROM) (*NROM, error) {
@@ -92,7 +129,18 @@ func NewNROM(rom *ROM) (*NROM, error) {
 		return nil, fmt.Errorf("NROM expects 16KB or 32KB of PRG ROM, got %d bytes", len(rom.PRGData))
 	}
 
-	return &NROM{PRGROM: rom.PRGData}, nil
+	mapper := &NROM{PRGROM: rom.PRGData, CHR: rom.CHRData, mirroring: rom.Mirroring}
+
+	switch len(rom.CHRData) {
+	case 0:
+		mapper.CHR = make([]byte, 0x2000)
+		mapper.CHRIsRAM = true
+	case 0x2000:
+	default:
+		return nil, fmt.Errorf("NROM expects 8KB of CHR ROM, got %d bytes", len(rom.CHRData))
+	}
+
+	return mapper, nil
 }
 
 func (m *NROM) Read(address uint16) byte {
@@ -111,4 +159,18 @@ func (m *NROM) Write(address uint16, value byte) {
 	if address >= 0x6000 && address < 0x8000 {
 		m.PRGRAM[address-0x6000] = value
 	}
+}
+
+func (m *NROM) PPURead(address uint16) byte {
+	return m.CHR[address&0x1FFF]
+}
+
+func (m *NROM) PPUWrite(address uint16, value byte) {
+	if m.CHRIsRAM {
+		m.CHR[address&0x1FFF] = value
+	}
+}
+
+func (m *NROM) Mirroring() Mirroring {
+	return m.mirroring
 }

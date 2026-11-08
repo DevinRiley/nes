@@ -65,6 +65,35 @@ func (cpu *CPU) Exec() {
 	}
 }
 
+// Reset starts the CPU the way the console does at power on: it loads the
+// program counter from the reset vector at $FFFC-$FFFD. The reset sequence
+// takes 7 cycles.
+// See: https://www.nesdev.org/wiki/CPU_power_up_state
+func (cpu *CPU) Reset() {
+	cpu.PC = cpu.read16(0xFFFC)
+	cpu.SP = 0xFD
+	cpu.byteToFlags(0x24)
+	cpu.Cycles = 7
+}
+
+// NMI handles a non-maskable interrupt, which the PPU sends at the start of
+// vblank. Like BRK it pushes the PC and status flags, but with the B flag
+// clear, and jumps through the vector at $FFFA-$FFFB.
+// See: https://www.nesdev.org/wiki/CPU_interrupts
+func (cpu *CPU) NMI() {
+	cpu.stackPush16(cpu.PC)
+	cpu.stackPush(cpu.flagsToByte()&^0x10 | 0x20)
+	cpu.IFlag = true
+	cpu.PC = cpu.read16(0xFFFA)
+	cpu.Cycles += 7
+}
+
+func (cpu *CPU) read16(address uint16) uint16 {
+	lo := uint16(cpu.Memory.Read(address))
+	hi := uint16(cpu.Memory.Read(address + 1))
+	return hi<<8 | lo
+}
+
 func (cpu *CPU) setZeroFlag(n byte) {
 	// set zero flag if input is zero
 	cpu.ZFlag = n == 0
