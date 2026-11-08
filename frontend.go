@@ -1,8 +1,15 @@
 package main
 
 import (
+	"time"
+
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/audio"
 )
+
+// The most frames to run in one update when catching up after a stall.
+// More would catch up faster, but play noticeably fast-forwarded.
+const maxFramesPerUpdate = 2
 
 // The NES generates its colors as an NTSC signal rather than RGB, so there
 // is no single "correct" palette. This is a commonly used approximation.
@@ -30,9 +37,10 @@ var keyBindings = map[ebiten.Key]byte{
 	ebiten.KeyArrowRight: ButtonRight,
 }
 
-// Game runs the console in an Ebitengine window, one NES frame per update.
+// Game runs the console in an Ebitengine window.
 type Game struct {
 	console *Console
+	audio   *audioStream
 	pixels  []byte
 }
 
@@ -49,8 +57,21 @@ func (g *Game) Update() error {
 	}
 	g.console.Bus.Controller1.Buttons = buttons
 
-	g.console.StepFrame()
+	g.runFrames()
 	return nil
+}
+
+// runFrames runs as many frames as it takes to refill the audio buffer.
+// The audio device plays at exactly audioSampleRate, so this paces the
+// emulator at the NES's real speed (about 60.1 frames per second), instead
+// of the display's 60 updates per second. It returns how many frames ran.
+func (g *Game) runFrames() int {
+	frames := 0
+	for frames < maxFramesPerUpdate && g.audio.Len() < audioBufferTarget {
+		g.console.StepFrame()
+		frames++
+	}
+	return frames
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
@@ -68,13 +89,31 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return ScreenWidth, ScreenHeight
 }
 
+func newGame(console *Console) *Game {
+	stream := &audioStream{}
+	console.APU.Output = stream.Push
+	console.APU.SetSampleRate(audioSampleRate)
+
+	return &Game{
+		console: console,
+		audio:   stream,
+		pixels:  make([]byte, ScreenWidth*ScreenHeight*4),
+	}
+}
+
 func runWindow(console *Console, title string) error {
+	game := newGame(console)
+
+	player, err := audio.NewContext(audioSampleRate).NewPlayer(game.audio)
+	if err != nil {
+		return err
+	}
+	// Keep the player's own buffer small, since our buffer already holds
+	// enough to cover a late update
+	player.SetBufferSize(50 * time.Millisecond)
+	player.Play()
+
 	ebiten.SetWindowTitle(title)
 	ebiten.SetWindowSize(ScreenWidth*3, ScreenHeight*3)
-	// The NES runs at ~60.1 frames per second, close enough to Ebitengine's
-	// default of 60 updates per second
-	return ebiten.RunGame(&Game{
-		console: console,
-		pixels:  make([]byte, ScreenWidth*ScreenHeight*4),
-	})
+	return ebiten.RunGame(game)
 }
