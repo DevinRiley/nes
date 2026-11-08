@@ -61,6 +61,15 @@ func (a *APU) SetSampleRate(rate float64) {
 		newHighPassFilter(440, rate),
 		newLowPassFilter(14000, rate),
 	}
+
+	// The APU doesn't output 0 when silent: at power on the triangle sits
+	// at its highest step. Settle the filters at the current level, as if
+	// the APU had been running all along, so the output starts at 0
+	// instead of jumping from 0 to that level, which pops.
+	level := a.Mix()
+	for i := range a.filters {
+		level = a.filters[i].settle(level)
+	}
 }
 
 // IRQ reports whether the APU is holding the CPU's IRQ line.
@@ -264,6 +273,18 @@ func newLowPassFilter(cutoff, sampleRate float64) filter {
 	rc := 1 / (2 * math.Pi * cutoff)
 	dt := 1 / sampleRate
 	return filter{alpha: dt / (rc + dt)}
+}
+
+// settle puts the filter in the state it would reach after a constant input
+// of in, and returns its output in that state.
+func (f *filter) settle(in float64) float64 {
+	f.prevIn = in
+	if f.highPass {
+		f.prevOut = 0
+	} else {
+		f.prevOut = in
+	}
+	return f.prevOut
 }
 
 func (f *filter) apply(in float64) float64 {

@@ -360,3 +360,17 @@ func TestConsoleTakesAPUIRQOnlyWhenEnabled(t *testing.T) {
 		t.Errorf("expected IRQ once the I flag is clear, PC at %04X", console.CPU.PC)
 	}
 }
+
+func TestAPUStartsWithoutPop(t *testing.T) {
+	a := NewAPU()
+	peak := 0.0
+	a.Output = func(sample float32) { peak = math.Max(peak, math.Abs(float64(sample))) }
+	a.SetSampleRate(44100)
+
+	// a silent APU outputs a constant level, which should not come out as
+	// a jump from 0 to that level
+	stepAPU(a, int(cpuClockRate)/10)
+	if peak > 0.001 {
+		t.Error("silent APU should start at 0, but peaked at", peak)
+	}
+}
