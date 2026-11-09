@@ -25,6 +25,11 @@ var nesPalette = [64][3]byte{
 	{204, 210, 120}, {180, 222, 120}, {168, 226, 144}, {152, 226, 180}, {160, 214, 228}, {160, 162, 160}, {0, 0, 0}, {0, 0, 0},
 }
 
+// TVs hid the top and bottom of the picture (overscan), so games treat
+// those lines as scratch space, often with graphics glitches in them. By
+// default only the lines a TV would show are drawn.
+const overscanLines = 8
+
 // Keyboard controls for controller 1
 var keyBindings = map[ebiten.Key]byte{
 	ebiten.KeyX:          ButtonA,
@@ -42,6 +47,10 @@ type Game struct {
 	console *Console
 	audio   *audioStream
 	pixels  []byte
+
+	// The scanlines to draw
+	firstLine int
+	lines     int
 }
 
 func (g *Game) Update() error {
@@ -75,34 +84,50 @@ func (g *Game) runFrames() int {
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
-	for i, color := range g.console.PPU.FrameBuffer {
+	g.updatePixels()
+	screen.WritePixels(g.pixels)
+}
+
+// updatePixels converts the visible lines of the frame to RGBA.
+func (g *Game) updatePixels() {
+	start := g.firstLine * ScreenWidth
+	visible := g.console.PPU.FrameBuffer[start : start+g.lines*ScreenWidth]
+	for i, color := range visible {
 		rgb := nesPalette[color&0x3F]
 		g.pixels[i*4+0] = rgb[0]
 		g.pixels[i*4+1] = rgb[1]
 		g.pixels[i*4+2] = rgb[2]
 		g.pixels[i*4+3] = 0xFF
 	}
-	screen.WritePixels(g.pixels)
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
-	return ScreenWidth, ScreenHeight
+	return ScreenWidth, g.lines
 }
 
-func newGame(console *Console) *Game {
+// newGame returns a game showing the lines a TV would, or all 240 lines
+// with overscan.
+func newGame(console *Console, overscan bool) *Game {
 	stream := &audioStream{}
 	console.APU.Output = stream.Push
 	console.APU.SetSampleRate(audioSampleRate)
 
-	return &Game{
-		console: console,
-		audio:   stream,
-		pixels:  make([]byte, ScreenWidth*ScreenHeight*4),
+	game := &Game{
+		console:   console,
+		audio:     stream,
+		firstLine: overscanLines,
+		lines:     ScreenHeight - 2*overscanLines,
 	}
+	if overscan {
+		game.firstLine = 0
+		game.lines = ScreenHeight
+	}
+	game.pixels = make([]byte, ScreenWidth*game.lines*4)
+	return game
 }
 
-func runWindow(console *Console, title string) error {
-	game := newGame(console)
+func runWindow(console *Console, title string, overscan bool) error {
+	game := newGame(console, overscan)
 
 	player, err := audio.NewContext(audioSampleRate).NewPlayer(game.audio)
 	if err != nil {
@@ -114,6 +139,6 @@ func runWindow(console *Console, title string) error {
 	player.Play()
 
 	ebiten.SetWindowTitle(title)
-	ebiten.SetWindowSize(ScreenWidth*3, ScreenHeight*3)
+	ebiten.SetWindowSize(ScreenWidth*3, game.lines*3)
 	return ebiten.RunGame(game)
 }

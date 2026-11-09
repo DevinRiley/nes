@@ -61,7 +61,7 @@ func TestAudioStreamDropsSamplesWhenFull(t *testing.T) {
 // The audio player consumes samples at a steady rate, so the game should run
 // however many frames keep the buffer at its target.
 func TestGameRunsFramesToKeepAudioBuffered(t *testing.T) {
-	game := newGame(newTestConsole(t))
+	game := newGame(newTestConsole(t), false)
 
 	// an empty buffer catches up, but no more than maxFramesPerUpdate at once
 	if frames := game.runFrames(); frames != maxFramesPerUpdate {

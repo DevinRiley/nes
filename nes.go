@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -219,12 +220,19 @@ func loadTestRom() *CPU {
 }
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: nes <rom.nes>")
+	overscan := flag.Bool("overscan", false, "show all 240 lines, including the top and bottom 8 that TVs hid")
+	flag.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: nes [-overscan] <rom.nes>")
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+	if flag.NArg() != 1 {
+		flag.Usage()
 		os.Exit(2)
 	}
+	path := flag.Arg(0)
 
-	rom, err := loadRom(os.Args[1])
+	rom, err := loadRom(path)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error loading rom:", err)
 		os.Exit(1)
@@ -236,7 +244,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := runWindow(console, filepath.Base(os.Args[1])); err != nil {
+	if err := runWindow(console, filepath.Base(path), *overscan); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
