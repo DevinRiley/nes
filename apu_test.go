@@ -40,6 +40,7 @@ func TestAPULengthCounterCountsDownOnHalfFrames(t *testing.T) {
 	a.WriteRegister(0x4015, 0x01)
 	a.WriteRegister(0x4003, 0x18) // length index 3: 2 half frames
 
+	stepAPU(a, 3)     // the $4017 write takes effect
 	stepAPU(a, 14913) // first half frame
 	if a.pulse1.length.value != 1 {
 		t.Error("expected 1 after one half frame, got", a.pulse1.length.value)
@@ -65,7 +66,7 @@ func TestAPULengthCounterHalt(t *testing.T) {
 
 func TestAPUFrameIRQ(t *testing.T) {
 	a := NewAPU()
-	stepAPU(a, 29828)
+	stepAPU(a, 29827)
 	if a.IRQ() {
 		t.Error("frame IRQ fired early")
 	}
@@ -80,6 +81,28 @@ func TestAPUFrameIRQ(t *testing.T) {
 	}
 	if a.IRQ() {
 		t.Error("reading status should clear the frame IRQ")
+	}
+}
+
+func TestAPUFrameCounterWriteIsDelayed(t *testing.T) {
+	for _, test := range []struct {
+		oddCycle bool
+		delay    int
+	}{{false, 3}, {true, 4}} {
+		a := NewAPU()
+		a.oddCycle = test.oddCycle
+		a.WriteRegister(0x4015, 0x01)
+		a.WriteRegister(0x4003, 0x18)
+		a.WriteRegister(0x4017, 0x80) // 5-step mode clocks a half frame when it takes effect
+
+		stepAPU(a, test.delay-1)
+		if a.pulse1.length.value != 2 {
+			t.Errorf("odd cycle %v: $4017 write took effect early", test.oddCycle)
+		}
+		a.Step()
+		if a.pulse1.length.value != 1 {
+			t.Errorf("odd cycle %v: $4017 write should take effect after %d cycles", test.oddCycle, test.delay)
+		}
 	}
 }
 

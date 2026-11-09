@@ -26,6 +26,9 @@ type APU struct {
 	irqInhibit bool
 	frameIRQ   bool
 
+	frameWrite      byte // the last $4017 write, which takes effect after a delay
+	frameWriteDelay byte
+
 	// StartDMA asks the CPU's DMA unit to fetch the sample byte at address
 	// for the DMC, which it passes to FillDMC.
 	StartDMA func(address uint16)
@@ -133,16 +136,17 @@ func (a *APU) WriteRegister(address uint16, value byte) {
 			a.dmc.restart()
 		}
 	case address == 0x4017:
-		a.fiveStep = value&0x80 != 0
 		a.irqInhibit = value&0x40 != 0
 		if a.irqInhibit {
 			a.frameIRQ = false
 		}
-		a.frameCycle = 0
-		// 5-step mode clocks everything immediately
-		if a.fiveStep {
-			a.quarterFrame()
-			a.halfFrame()
+		// The new mode takes effect 3 or 4 CPU cycles later, depending on
+		// whether the write lands on an APU cycle
+		a.frameWrite = value
+		if a.oddCycle {
+			a.frameWriteDelay = 4
+		} else {
+			a.frameWriteDelay = 3
 		}
 	}
 }
@@ -179,7 +183,26 @@ func (a *APU) FillDMC(value byte) {
 // In 4-step mode it raises an IRQ at the end of each sequence.
 // See: https://www.nesdev.org/wiki/APU_Frame_Counter
 func (a *APU) stepFrameCounter() {
+	if a.frameWriteDelay > 0 {
+		a.frameWriteDelay--
+		if a.frameWriteDelay == 0 {
+			a.fiveStep = a.frameWrite&0x80 != 0
+			a.frameCycle = 0
+			// 5-step mode clocks everything immediately
+			if a.fiveStep {
+				a.quarterFrame()
+				a.halfFrame()
+			}
+			return
+		}
+	}
+
 	a.frameCycle++
+
+	// In 4-step mode, the IRQ flag is set on each of the last 3 cycles
+	if !a.fiveStep && !a.irqInhibit && a.frameCycle >= 29828 && a.frameCycle <= 29830 {
+		a.frameIRQ = true
+	}
 
 	switch a.frameCycle {
 	case 7457, 22371:
@@ -191,9 +214,6 @@ func (a *APU) stepFrameCounter() {
 		if !a.fiveStep {
 			a.quarterFrame()
 			a.halfFrame()
-			if !a.irqInhibit {
-				a.frameIRQ = true
-			}
 		}
 	case 29830:
 		if !a.fiveStep {
