@@ -18,6 +18,17 @@ type Mapper interface {
 	Mirroring() Mirroring
 }
 
+// ppuBusWatcher is a mapper that watches every address the PPU puts on its
+// bus, along with when, in PPU dots. MMC3 uses this to count scanlines.
+type ppuBusWatcher interface {
+	PPUBus(address uint16, dot uint64)
+}
+
+// irqSource is a mapper that can interrupt the CPU.
+type irqSource interface {
+	IRQ() bool
+}
+
 func NewMapper(rom *ROM) (Mapper, error) {
 	switch rom.Mapper {
 	case 0:

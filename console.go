@@ -12,6 +12,9 @@ type Console struct {
 	PPU *PPU
 	APU *APU
 	Bus *Bus
+
+	// the mapper, if it can raise IRQs
+	mapperIRQ irqSource
 }
 
 func NewConsole(rom *ROM) (*Console, error) {
@@ -23,6 +26,7 @@ func NewConsole(rom *ROM) (*Console, error) {
 	bus := NewBus(mapper)
 	cpu := NewCPU(bus)
 	console := &Console{CPU: cpu, PPU: bus.PPU, APU: bus.APU, Bus: bus}
+	console.mapperIRQ, _ = mapper.(irqSource)
 
 	cpu.Clock = console
 	cpu.FillDMC = bus.APU.FillDMC
@@ -42,9 +46,14 @@ func (c *Console) StartCycle() {
 }
 
 // EndCycle runs the rest of the CPU cycle and reports the interrupt lines.
+// The APU and the cartridge share the IRQ line.
 func (c *Console) EndCycle() (nmi, irq bool) {
 	c.PPU.Step()
-	return c.PPU.NMILine(), c.APU.IRQ()
+	irq = c.APU.IRQ()
+	if c.mapperIRQ != nil && c.mapperIRQ.IRQ() {
+		irq = true
+	}
+	return c.PPU.NMILine(), irq
 }
 
 // Step runs one CPU instruction, and an interrupt if one is pending.

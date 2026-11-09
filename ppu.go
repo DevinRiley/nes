@@ -33,6 +33,8 @@ const (
 // See: https://www.nesdev.org/wiki/PPU
 type PPU struct {
 	mapper Mapper
+	// the mapper, if it watches the PPU's address bus
+	busWatcher ppuBusWatcher
 
 	// Registers
 	ctrl    byte
@@ -90,12 +92,16 @@ type PPU struct {
 	spriteBehind   [8]bool // drawn behind the background
 	spriteZero     [8]bool // is sprite 0
 
+	spritePatternLo byte // the low byte of the sprite being fetched
+
 	// Each pixel is an index into the NES's 64 color palette
 	FrameBuffer [ScreenWidth * ScreenHeight]byte
 }
 
 func NewPPU(mapper Mapper) *PPU {
-	return &PPU{mapper: mapper, overflowDot: -1}
+	p := &PPU{mapper: mapper, overflowDot: -1}
+	p.busWatcher, _ = mapper.(ppuBusWatcher)
+	return p
 }
 
 // ReadRegister reads one of the registers at $2000-$2007, which are
@@ -199,6 +205,7 @@ func (p *PPU) WriteRegister(address uint16, value byte) {
 			// second write: low byte, then t is copied to v
 			p.t = (p.t & 0xFF00) | uint16(value)
 			p.v = p.t
+			p.watchBus(p.v)
 		}
 		p.w = !p.w
 	case 7: // PPUDATA
@@ -235,6 +242,7 @@ func (p *PPU) incrementAddress() {
 	} else {
 		p.v += 1
 	}
+	p.watchBus(p.v)
 }
 
 // PPU memory map:
@@ -360,21 +368,25 @@ func (p *PPU) fetch(visible bool) {
 		p.tileData <<= 4
 		switch dot % 8 {
 		case 1:
-			p.nametableByte = p.read(0x2000 | p.v&0x0FFF)
+			p.nametableByte = p.fetchByte(0x2000 | p.v&0x0FFF)
 		case 3:
 			// Each attribute byte holds the palettes for a 4x4 tile area,
 			// two bits for each 2x2 tile quadrant
-			attribute := p.read(0x23C0 | p.v&0x0C00 | (p.v>>4)&0x38 | (p.v>>2)&0x07)
+			attribute := p.fetchByte(0x23C0 | p.v&0x0C00 | (p.v>>4)&0x38 | (p.v>>2)&0x07)
 			shift := (p.v>>4)&0x04 | p.v&0x02
 			p.attributeBits = (attribute >> shift) & 0x03
 		case 5:
-			p.patternLo = p.read(p.backgroundAddress())
+			p.patternLo = p.fetchByte(p.backgroundAddress())
 		case 7:
-			p.patternHi = p.read(p.backgroundAddress() + 8)
+			p.patternHi = p.fetchByte(p.backgroundAddress() + 8)
 		case 0:
 			p.storeTile()
 			p.v = incrementX(p.v)
 		}
+	}
+
+	if dot >= 257 && dot <= 320 {
+		p.fetchSprites(visible)
 	}
 
 	switch {
@@ -386,15 +398,23 @@ func (p *PPU) fetch(visible bool) {
 		p.incrementY()
 	case dot == 257:
 		p.copyHorizontal()
-		if visible {
-			p.fetchSprites()
-		} else {
-			// sprites aren't evaluated on the pre-render line, so there
-			// are none on the first line
-			p.spriteCount = 0
-		}
 	case dot >= 280 && dot <= 304 && !visible:
 		p.copyVertical()
+	}
+}
+
+// fetchByte reads PPU memory for rendering, letting the mapper see the
+// address.
+func (p *PPU) fetchByte(address uint16) byte {
+	p.watchBus(address)
+	return p.read(address)
+}
+
+// watchBus tells the mapper, if it watches the PPU's address bus, about an
+// address that's on it.
+func (p *PPU) watchBus(address uint16) {
+	if p.busWatcher != nil {
+		p.busWatcher.PPUBus(address, p.dots)
 	}
 }
 
@@ -584,30 +604,64 @@ func (p *PPU) spriteHeight() int {
 	return 8
 }
 
-// fetchSprites fetches the patterns of the sprites in secondary OAM, which
-// hardware does during dots 257-320.
-func (p *PPU) fetchSprites() {
-	height := p.spriteHeight()
-	for i := 0; i < p.secondaryCount; i++ {
-		sprite := p.secondaryOAM[i*4 : i*4+4]
-		row := p.Scanline - int(sprite[0])
-		attributes := sprite[2]
-		p.spritePatterns[i] = p.fetchSprite(sprite[1], attributes, row, height)
-		p.spriteX[i] = sprite[3]
-		p.spriteBehind[i] = attributes&0x20 != 0
-		p.spriteZero[i] = p.secondaryIsZero[i]
+// fetchSprites does one dot of fetching the next line's sprite patterns,
+// which takes 8 dots per sprite during dots 257-320: two nametable fetches
+// whose results are thrown away, then the pattern. With fewer than 8
+// sprites, the rest of the slots fetch tile $FF, which mappers that watch
+// the bus can see.
+func (p *PPU) fetchSprites(visible bool) {
+	if p.Dot == 257 {
+		// sprites aren't evaluated on the pre-render line, so there are
+		// none on the first line
+		p.spriteCount = 0
+		if visible {
+			p.spriteCount = p.secondaryCount
+		}
 	}
-	p.spriteCount = p.secondaryCount
+
+	step := (p.Dot - 257) % 8
+	if step&0x01 != 0 {
+		return // each fetch takes 2 dots
+	}
+	slot := (p.Dot - 257) / 8
+	sprite := emptySprite[:]
+	if slot < p.spriteCount {
+		sprite = p.secondaryOAM[slot*4 : slot*4+4]
+	}
+	tile, attributes := sprite[1], sprite[2]
+	row := p.Scanline - int(sprite[0])
+	if slot >= p.spriteCount {
+		row = 0
+	}
+
+	switch step {
+	case 0, 2:
+		p.fetchByte(0x2000 | p.v&0x0FFF)
+	case 4:
+		p.spritePatternLo = p.fetchByte(p.spriteAddress(tile, attributes, row))
+	case 6:
+		hi := p.fetchByte(p.spriteAddress(tile, attributes, row) + 8)
+		if slot < p.spriteCount {
+			p.spritePatterns[slot] = spritePixels(p.spritePatternLo, hi, attributes)
+			p.spriteX[slot] = sprite[3]
+			p.spriteBehind[slot] = attributes&0x20 != 0
+			p.spriteZero[slot] = p.secondaryIsZero[slot]
+		}
+	}
 }
 
-// fetchSprite returns the row of a sprite's pattern as 8 pixels, 4 bits
-// each (2 for the palette, 2 for the color), flipped as needed.
-func (p *PPU) fetchSprite(tile, attributes byte, row, height int) uint32 {
+// emptySprite is what an empty slot of secondary OAM holds, which the PPU
+// fetches tile $FF for.
+var emptySprite = [4]byte{0xFF, 0xFF, 0x00, 0xFF}
+
+// spriteAddress returns the address of the low byte of a row of a
+// sprite's pattern, flipped vertically if need be.
+func (p *PPU) spriteAddress(tile, attributes byte, row int) uint16 {
+	height := p.spriteHeight()
 	if attributes&0x80 != 0 { // flip vertically
 		row = height - 1 - row
 	}
 
-	var address uint16
 	if height == 16 {
 		// 8x16 sprites pick their pattern table with bit 0 of the tile
 		table := uint16(tile&0x01) * 0x1000
@@ -616,19 +670,20 @@ func (p *PPU) fetchSprite(tile, attributes byte, row, height int) uint32 {
 			tile++
 			row -= 8
 		}
-		address = table + uint16(tile)*16 + uint16(row)
-	} else {
-		table := uint16(0x0000)
-		if p.ctrl&ctrlSpriteTable != 0 {
-			table = 0x1000
-		}
-		address = table + uint16(tile)*16 + uint16(row)
+		return table + uint16(tile)*16 + uint16(row)
 	}
 
-	lo := p.read(address)
-	hi := p.read(address + 8)
-	palette := attributes & 0x03
+	table := uint16(0x0000)
+	if p.ctrl&ctrlSpriteTable != 0 {
+		table = 0x1000
+	}
+	return table + uint16(tile)*16 + uint16(row)
+}
 
+// spritePixels returns a row of a sprite as 8 pixels, 4 bits each (2 for
+// the palette, 2 for the color), flipped horizontally if need be.
+func spritePixels(lo, hi, attributes byte) uint32 {
+	palette := attributes & 0x03
 	var data uint32
 	for i := 0; i < 8; i++ {
 		bit := 7 - i
