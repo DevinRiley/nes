@@ -5151,3 +5151,20 @@ func TestExecPanicsOnUnimplementedOpcode(t *testing.T) {
 
 	cpu.Exec()
 }
+
+func TestInstructionSizesMatchAddressingModes(t *testing.T) {
+	sizes := map[AddressingMode]uint16{
+		Implied: 1, Accumulator: 1,
+		Immediate: 2, ZeroPage: 2, ZeroPageX: 2, ZeroPageY: 2, Relative: 2, IndexedIndirect: 2, IndirectIndexed: 2,
+		Absolute: 3, AbsoluteX: 3, AbsoluteY: 3, Indirect: 3,
+	}
+	for opcode, instruction := range instructionMap {
+		// BRK is followed by a padding byte
+		if opcode != 0x00 && sizes[instruction.AddressingMode] != instruction.Bytes {
+			t.Errorf("$%02X %s: %d bytes doesn't match its addressing mode", opcode, instruction.Assembly, instruction.Bytes)
+		}
+		if instruction.Opcode != opcode {
+			t.Errorf("$%02X %s has opcode $%02X", opcode, instruction.Assembly, instruction.Opcode)
+		}
+	}
+}
