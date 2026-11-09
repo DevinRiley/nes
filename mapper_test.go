@@ -31,7 +31,7 @@ func expectCHR(t *testing.T, m Mapper, address uint16, bank byte) {
 
 func TestNewMapperSelectsMapper(t *testing.T) {
 	rom := &ROM{PRGData: make([]byte, 0x8000)}
-	for number, expected := range map[uint8]string{0: "*main.NROM", 1: "*main.MMC1", 2: "*main.UxROM", 3: "*main.CNROM", 7: "*main.AxROM"} {
+	for number, expected := range map[uint8]string{0: "*main.NROM", 1: "*main.MMC1", 2: "*main.UxROM", 3: "*main.CNROM", 4: "*main.MMC3", 7: "*main.AxROM"} {
 		rom.Mapper = number
 		mapper, err := NewMapper(rom)
 		if err != nil {
@@ -221,5 +221,110 @@ func TestPPUSingleScreenMirroring(t *testing.T) {
 	mapper.Write(0x8000, 0x10)
 	if p.read(0x2005) == 0x01 {
 		t.Error("switching to the upper nametable should show different memory")
+	}
+}
+
+func newTestMMC3(t *testing.T) *MMC3 {
+	m, err := NewMMC3(&ROM{PRGData: numberedBanks(16*0x2000, 0x2000), CHRData: numberedBanks(32*0x0400, 0x0400)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestMMC3PRGBanks(t *testing.T) {
+	m := newTestMMC3(t)
+	m.Write(0x8000, 6)
+	m.Write(0x8001, 3)
+	m.Write(0x8000, 7)
+	m.Write(0x8001, 5)
+
+	expectPRG(t, m, 0x8000, 3)
+	expectPRG(t, m, 0xA000, 5)
+	expectPRG(t, m, 0xC000, 14) // second to last
+	expectPRG(t, m, 0xE000, 15) // last
+
+	// bit 6 swaps $8000 and $C000
+	m.Write(0x8000, 0x40|7)
+	expectPRG(t, m, 0x8000, 14)
+	expectPRG(t, m, 0xC000, 3)
+	expectPRG(t, m, 0xE000, 15)
+}
+
+func TestMMC3CHRBanks(t *testing.T) {
+	m := newTestMMC3(t)
+	for register, bank := range []byte{4, 10, 20, 21, 22, 23} {
+		m.Write(0x8000, byte(register))
+		m.Write(0x8001, bank)
+	}
+
+	// two 2KB banks, numbered in 1KB units, then four 1KB banks
+	for address, bank := range map[uint16]byte{0x0000: 4, 0x0400: 5, 0x0800: 10, 0x0C00: 11, 0x1000: 20, 0x1400: 21, 0x1800: 22, 0x1C00: 23} {
+		expectCHR(t, m, address, bank)
+	}
+
+	// bit 7 swaps the halves
+	m.Write(0x8000, 0x80)
+	expectCHR(t, m, 0x0000, 20)
+	expectCHR(t, m, 0x1000, 4)
+}
+
+func TestMMC3Mirroring(t *testing.T) {
+	m := newTestMMC3(t)
+	m.Write(0xA000, 1)
+	if m.Mirroring() != Horizontal {
+		t.Error("expected horizontal mirroring")
+	}
+	m.Write(0xA000, 0)
+	if m.Mirroring() != Vertical {
+		t.Error("expected vertical mirroring")
+	}
+}
+
+// clockA12 raises PPU address line 12 after it's been low long enough to
+// clock the counter.
+func clockA12(m *MMC3, dot *uint64) {
+	m.PPUBus(0x0000, *dot)
+	*dot += a12LowDots
+	m.PPUBus(0x1000, *dot)
+	*dot++
+}
+
+func TestMMC3IRQCounter(t *testing.T) {
+	m := newTestMMC3(t)
+	m.Write(0xC000, 2) // latch
+	m.Write(0xC001, 0) // reload
+	m.Write(0xE001, 0) // enable
+
+	var dot uint64
+	clockA12(m, &dot) // reloads to 2
+	clockA12(m, &dot) // 1
+	if m.IRQ() {
+		t.Fatal("IRQ fired before the counter reached 0")
+	}
+	clockA12(m, &dot) // 0
+	if !m.IRQ() {
+		t.Fatal("IRQ should fire when the counter reaches 0")
+	}
+
+	m.Write(0xE000, 0)
+	if m.IRQ() {
+		t.Error("writing $E000 should acknowledge the IRQ")
+	}
+}
+
+func TestMMC3IgnoresShortA12Drops(t *testing.T) {
+	m := newTestMMC3(t)
+	m.Write(0xC000, 5)
+	m.Write(0xC001, 0)
+
+	var dot uint64
+	clockA12(m, &dot) // reloads to 5
+
+	// A12 drops between sprite pattern fetches only for a few dots
+	m.PPUBus(0x2000, dot)
+	m.PPUBus(0x1000, dot+4)
+	if m.irqCounter != 5 {
+		t.Error("a short drop in A12 shouldn't clock the counter, got", m.irqCounter)
 	}
 }

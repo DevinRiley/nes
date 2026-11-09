@@ -23,6 +23,8 @@ const testROMDir = "testroms"
 //     $2007 and $4016 reads is a cycle off
 //   - blargg_ppu_tests_2005.09.15b/power_up_palette: checks for the palette
 //     its author's NES happened to power up with
+//   - mmc3_test_2 6-MMC3_alt and mmc3_irq_tests 5.MMC3_rev_A: an older
+//     MMC3 revision, which behaves differently from the one emulated
 var passingTestROMs = []string{
 	"apu_mixer/dmc.nes",
 	"apu_mixer/noise.nes",
@@ -67,6 +69,11 @@ var passingTestROMs = []string{
 	"instr_test-v5/rom_singles/16-special.nes",
 	"instr_timing/rom_singles/1-instr_timing.nes",
 	"instr_timing/rom_singles/2-branch_timing.nes",
+	"mmc3_test_2/rom_singles/1-clocking.nes",
+	"mmc3_test_2/rom_singles/2-details.nes",
+	"mmc3_test_2/rom_singles/3-A12_clocking.nes",
+	"mmc3_test_2/rom_singles/4-scanline_timing.nes",
+	"mmc3_test_2/rom_singles/5-MMC3.nes",
 	"oam_read/oam_read.nes",
 	"oam_stress/oam_stress.nes",
 	"ppu_open_bus/ppu_open_bus.nes",
@@ -90,6 +97,11 @@ var passingScreenTestROMs = map[string]string{
 	"blargg_ppu_tests_2005.09.15b/sprite_ram.nes":      "$01",
 	"blargg_ppu_tests_2005.09.15b/vbl_clear_time.nes":  "$01",
 	"blargg_ppu_tests_2005.09.15b/vram_access.nes":     "$01",
+	"mmc3_irq_tests/1.Clocking.nes":                    "PASSED",
+	"mmc3_irq_tests/2.Details.nes":                     "PASSED",
+	"mmc3_irq_tests/3.A12_clocking.nes":                "PASSED",
+	"mmc3_irq_tests/4.Scanline_timing.nes":             "PASSED",
+	"mmc3_irq_tests/6.MMC3_rev_B.nes":                  "PASSED",
 	"sprite_hit_tests_2005.10.05/01.basics.nes":        "PASSED",
 	"sprite_hit_tests_2005.10.05/02.alignment.nes":     "PASSED",
 	"sprite_hit_tests_2005.10.05/03.corners.nes":       "PASSED",

@@ -39,6 +39,8 @@ func NewMapper(rom *ROM) (Mapper, error) {
 		return NewUxROM(rom)
 	case 3:
 		return NewCNROM(rom)
+	case 4:
+		return NewMMC3(rom)
 	case 7:
 		return NewAxROM(rom)
 	default:
@@ -357,4 +359,159 @@ func (m *MMC1) updateBanks() {
 		m.mapCHR(0x0000, 0x1000, int(m.chrBank0))
 		m.mapCHR(0x1000, 0x1000, int(m.chrBank1))
 	}
+}
+
+// MMC3 (mapper 4) switches two 8KB PRG banks and six CHR banks (two 2KB
+// and four 1KB), and has a counter that interrupts the CPU after a given
+// number of scanlines, which games use for status bars and split screens.
+// Its registers are in pairs, picked by the address and whether it's even
+// or odd:
+//
+//	$8000  bank select: which bank register $8001 writes, and the modes
+//	$8001  bank data
+//	$A000  mirroring
+//	$A001  PRG RAM protect, which is ignored, since games don't need it
+//	$C000  IRQ latch: the number of scanlines to count
+//	$C001  IRQ reload: reload the counter on its next clock
+//	$E000  IRQ disable, which also acknowledges the IRQ
+//	$E001  IRQ enable
+//
+// Not supported: four-screen mirroring, which a few games use with extra
+// VRAM on the cartridge.
+//
+// See: https://www.nesdev.org/wiki/MMC3
+type MMC3 struct {
+	cartridge
+
+	bankSelect byte
+	registers  [8]byte
+
+	irqLatch   byte
+	irqCounter byte
+	irqReload  bool
+	irqEnabled bool
+	irq        bool
+
+	// The counter is clocked when PPU address line 12 rises after being
+	// low for a while
+	a12High     bool
+	a12LowSince uint64
+}
+
+// a12LowDots is how long A12 has to be low before rising clocks the
+// counter. The MMC3 filters out shorter drops, like the ones between
+// sprite pattern fetches, by waiting for a few CPU cycles.
+const a12LowDots = 10
+
+func NewMMC3(rom *ROM) (*MMC3, error) {
+	c, err := newCartridge(rom)
+	if err != nil {
+		return nil, err
+	}
+	m := &MMC3{cartridge: c}
+	m.updateBanks()
+	return m, nil
+}
+
+func (m *MMC3) Write(address uint16, value byte) {
+	if address < 0x8000 {
+		m.cartridge.Write(address, value)
+		return
+	}
+
+	even := address&0x01 == 0
+	switch address & 0xE000 {
+	case 0x8000:
+		if even {
+			m.bankSelect = value
+		} else {
+			m.registers[m.bankSelect&0x07] = value
+		}
+		m.updateBanks()
+	case 0xA000:
+		if even {
+			if value&0x01 == 0 {
+				m.mirroring = Vertical
+			} else {
+				m.mirroring = Horizontal
+			}
+		}
+	case 0xC000:
+		if even {
+			m.irqLatch = value
+		} else {
+			m.irqCounter = 0
+			m.irqReload = true
+		}
+	case 0xE000:
+		m.irqEnabled = !even
+		if even {
+			m.irq = false
+		}
+	}
+}
+
+// updateBanks maps the banks the registers select. Bit 6 of bank select
+// swaps the switchable PRG bank at $8000 with the fixed second to last
+// bank at $C000, and bit 7 swaps the 2KB and 1KB halves of CHR.
+func (m *MMC3) updateBanks() {
+	r := m.registers
+	if m.bankSelect&0x40 == 0 {
+		m.mapPRG(0x8000, 0x2000, int(r[6]&0x3F))
+		m.mapPRG(0xC000, 0x2000, -2)
+	} else {
+		m.mapPRG(0x8000, 0x2000, -2)
+		m.mapPRG(0xC000, 0x2000, int(r[6]&0x3F))
+	}
+	m.mapPRG(0xA000, 0x2000, int(r[7]&0x3F))
+	m.mapPRG(0xE000, 0x2000, -1)
+
+	twoKB, oneKB := uint16(0x0000), uint16(0x1000)
+	if m.bankSelect&0x80 != 0 {
+		twoKB, oneKB = oneKB, twoKB
+	}
+	// the 2KB banks are numbered in 1KB units, ignoring the low bit
+	m.mapCHR(twoKB, 0x0800, int(r[0]>>1))
+	m.mapCHR(twoKB+0x0800, 0x0800, int(r[1]>>1))
+	for i := uint16(0); i < 4; i++ {
+		m.mapCHR(oneKB+i*0x0400, 0x0400, int(r[2+i]))
+	}
+}
+
+// PPUBus watches PPU address line 12 to clock the scanline counter. While
+// rendering with backgrounds at $0000 and sprites at $1000, it rises once
+// per scanline, when the sprite fetches start.
+func (m *MMC3) PPUBus(address uint16, dot uint64) {
+	if address&0x1000 == 0 {
+		if m.a12High {
+			m.a12LowSince = dot
+		}
+		m.a12High = false
+		return
+	}
+
+	if !m.a12High && dot-m.a12LowSince >= a12LowDots {
+		m.clockCounter()
+	}
+	m.a12High = true
+}
+
+// clockCounter reloads the counter when it's 0 or a reload was asked for,
+// and otherwise decrements it. Then if it's 0, it raises an IRQ. This is
+// the newer MMC3 behavior, in games like Super Mario Bros. 3, where a
+// latch of 0 raises an IRQ on every scanline.
+func (m *MMC3) clockCounter() {
+	if m.irqCounter == 0 || m.irqReload {
+		m.irqCounter = m.irqLatch
+		m.irqReload = false
+	} else {
+		m.irqCounter--
+	}
+	if m.irqCounter == 0 && m.irqEnabled {
+		m.irq = true
+	}
+}
+
+func (m *MMC3) IRQ() bool {
+	return m.irq
 }
