@@ -12,6 +12,7 @@ const (
 	ctrlBackgroundTable  = 0x10 // background pattern table: 0: $0000, 1: $1000
 	ctrlSpriteSize8x16   = 0x20 // sprite size: 0: 8x8, 1: 8x16
 	ctrlNMIEnable        = 0x80 // generate an NMI at the start of vblank
+	maskGrayscale        = 0x01
 	maskShowBackgroundL  = 0x02 // show background in the leftmost 8 pixels
 	maskShowSpritesL     = 0x04 // show sprites in the leftmost 8 pixels
 	maskShowBackground   = 0x08
@@ -25,9 +26,9 @@ const (
 // scanline and 262 scanlines per frame: 240 visible lines, a post-render
 // line, 20 lines of vblank, and a pre-render line.
 //
-// Rendering is done a whole scanline at a time instead of dot by dot. This is
-// accurate enough for most games, as long as they only change scrolling
-// between scanlines (which is how split screen effects normally work).
+// It renders a dot at a time, fetching from memory on the same schedule as
+// hardware, so changes to its registers in the middle of a scanline take
+// effect where they would on a real NES.
 //
 // See: https://www.nesdev.org/wiki/PPU
 type PPU struct {
@@ -59,14 +60,37 @@ type PPU struct {
 	Frame    uint64 // incremented when a frame finishes rendering
 	oddFrame bool
 
-	nmiLine bool // vblank && NMI enabled
+	nmiLine        bool // vblank && NMI enabled
+	suppressVBlank bool // PPUSTATUS was read just before vblank started
+
+	// The background pipeline: the bytes of the tile being fetched, and the
+	// pixels of the tile being drawn and the next one, 4 bits each
+	nametableByte byte
+	attributeBits byte
+	patternLo     byte
+	patternHi     byte
+	tileData      uint64
+
+	// The sprites found for the next scanline, and the dot to set the
+	// sprite overflow flag on, if there are too many
+	secondaryOAM    [32]byte
+	secondaryIsZero [8]bool
+	secondaryCount  int
+	overflowDot     int
+
+	// The sprites on the current scanline, found on the line before
+	spriteCount    int
+	spritePatterns [8]uint32 // 4 bits per pixel, like tileData
+	spriteX        [8]byte
+	spriteBehind   [8]bool // drawn behind the background
+	spriteZero     [8]bool // is sprite 0
 
 	// Each pixel is an index into the NES's 64 color palette
 	FrameBuffer [ScreenWidth * ScreenHeight]byte
 }
 
 func NewPPU(mapper Mapper) *PPU {
-	return &PPU{mapper: mapper}
+	return &PPU{mapper: mapper, overflowDot: -1}
 }
 
 // ReadRegister reads one of the registers at $2000-$2007, which are
@@ -74,6 +98,10 @@ func NewPPU(mapper Mapper) *PPU {
 func (p *PPU) ReadRegister(address uint16) byte {
 	switch address & 0x0007 {
 	case 2: // PPUSTATUS
+		// Reading just before vblank starts means it won't start this frame
+		if p.Scanline == 241 && p.Dot == 1 {
+			p.suppressVBlank = true
+		}
 		// The low 5 bits are open bus. Reading clears vblank and the write toggle
 		value := p.status&0xE0 | p.openBus&0x1F
 		p.status &^= statusVBlank
@@ -241,39 +269,34 @@ func (p *PPU) renderingEnabled() bool {
 // so the PPU steps 3 times per CPU cycle.
 func (p *PPU) Step() {
 	rendering := p.renderingEnabled()
+	visible := p.Scanline < ScreenHeight
+	preRender := p.Scanline == 261
+
+	if visible && p.Dot >= 1 && p.Dot <= ScreenWidth {
+		p.renderPixel(rendering)
+	}
+	if rendering && (visible || preRender) {
+		p.fetch(visible)
+	}
 
 	switch {
-	case p.Scanline < ScreenHeight:
-		if p.Dot == 256 {
-			p.renderScanline()
-			if rendering {
-				p.incrementY()
-			}
-		}
-		if p.Dot == 257 && rendering {
-			p.copyHorizontal()
-		}
 	case p.Scanline == 241 && p.Dot == 1:
-		p.status |= statusVBlank
+		// unless a PPUSTATUS read on the dot before suppressed it
+		if !p.suppressVBlank {
+			p.status |= statusVBlank
+		}
+		p.suppressVBlank = false
 		p.Frame++
 		p.updateNMI()
-	case p.Scanline == 261:
-		if p.Dot == 1 {
-			p.status &^= statusVBlank | statusSprite0Hit | statusSpriteOverflow
-			p.updateNMI()
-		}
-		if p.Dot == 257 && rendering {
-			p.copyHorizontal()
-		}
-		if p.Dot == 280 && rendering {
-			p.copyVertical()
-		}
+	case preRender && p.Dot == 1:
+		p.status &^= statusVBlank | statusSprite0Hit | statusSpriteOverflow
+		p.updateNMI()
 	}
 
 	p.Dot++
-	// With rendering enabled, the last dot of the pre-render line is skipped
-	// on odd frames
-	if p.Scanline == 261 && p.Dot == 340 && p.oddFrame && rendering {
+	// With rendering enabled, odd frames are one dot shorter: the pre-render
+	// line goes straight from dot 338 to dot 340
+	if preRender && p.Dot == 339 && p.oddFrame && p.renderingEnabled() {
 		p.Dot++
 	}
 	if p.Dot > 340 {
@@ -284,6 +307,77 @@ func (p *PPU) Step() {
 			p.oddFrame = !p.oddFrame
 		}
 	}
+}
+
+// fetch does the memory accesses and scroll updates of one dot of a
+// rendering scanline. The background is fetched a tile ahead, 8 dots per
+// tile: the nametable byte, the attribute byte, then the two bytes of the
+// tile's row in the pattern table. The first two tiles of a line are
+// fetched at the end of the line before.
+// See: https://www.nesdev.org/wiki/PPU_rendering
+func (p *PPU) fetch(visible bool) {
+	dot := p.Dot
+	if (dot >= 1 && dot <= 256) || (dot >= 321 && dot <= 336) {
+		p.tileData <<= 4
+		switch dot % 8 {
+		case 1:
+			p.nametableByte = p.read(0x2000 | p.v&0x0FFF)
+		case 3:
+			// Each attribute byte holds the palettes for a 4x4 tile area,
+			// two bits for each 2x2 tile quadrant
+			attribute := p.read(0x23C0 | p.v&0x0C00 | (p.v>>4)&0x38 | (p.v>>2)&0x07)
+			shift := (p.v>>4)&0x04 | p.v&0x02
+			p.attributeBits = (attribute >> shift) & 0x03
+		case 5:
+			p.patternLo = p.read(p.backgroundAddress())
+		case 7:
+			p.patternHi = p.read(p.backgroundAddress() + 8)
+		case 0:
+			p.storeTile()
+			p.v = incrementX(p.v)
+		}
+	}
+
+	switch {
+	case dot == 65 && visible:
+		p.evaluateSprites()
+	case dot == p.overflowDot && visible:
+		p.status |= statusSpriteOverflow
+	case dot == 256:
+		p.incrementY()
+	case dot == 257:
+		p.copyHorizontal()
+		if visible {
+			p.fetchSprites()
+		} else {
+			// sprites aren't evaluated on the pre-render line, so there
+			// are none on the first line
+			p.spriteCount = 0
+		}
+	case dot >= 280 && dot <= 304 && !visible:
+		p.copyVertical()
+	}
+}
+
+func (p *PPU) backgroundAddress() uint16 {
+	table := uint16(0x0000)
+	if p.ctrl&ctrlBackgroundTable != 0 {
+		table = 0x1000
+	}
+	fineY := (p.v >> 12) & 0x07
+	return table + uint16(p.nametableByte)*16 + fineY
+}
+
+// storeTile puts the fetched tile into the low 32 bits of tileData, 4 bits
+// per pixel (2 for the palette, 2 for the color), behind the tile that's
+// being drawn.
+func (p *PPU) storeTile() {
+	var data uint32
+	for bit := 7; bit >= 0; bit-- {
+		color := (p.patternLo>>bit)&0x01 | ((p.patternHi>>bit)&0x01)<<1
+		data = data<<4 | uint32(p.attributeBits<<2|color)
+	}
+	p.tileData |= uint64(data)
 }
 
 // incrementX moves v to the next tile, wrapping into the horizontally
@@ -327,174 +421,183 @@ func (p *PPU) copyVertical() {
 	p.v = (p.v &^ 0x7BE0) | (p.t & 0x7BE0)
 }
 
-// renderScanline draws the current scanline into the frame buffer.
-func (p *PPU) renderScanline() {
-	line := p.FrameBuffer[p.Scanline*ScreenWidth : (p.Scanline+1)*ScreenWidth]
-	backdrop := p.read(0x3F00) & 0x3F
+// renderPixel draws the pixel for the current dot.
+func (p *PPU) renderPixel(rendering bool) {
+	x := p.Dot - 1
 
-	if !p.renderingEnabled() {
-		for x := range line {
-			line[x] = backdrop
+	if !rendering {
+		// The backdrop color, unless v points into the palette, in which
+		// case the PPU shows that color
+		address := uint16(0x3F00)
+		if p.v&0x3F00 == 0x3F00 {
+			address = p.v
 		}
+		p.FrameBuffer[p.Scanline*ScreenWidth+x] = p.outputColor(address)
 		return
 	}
 
-	// Each pixel's 2 bit color within its palette, where 0 is transparent,
-	// and which of the 4 background palettes it uses
-	var bgColor, bgPalette [ScreenWidth]byte
-	if p.mask&maskShowBackground != 0 {
-		p.renderBackground(&bgColor, &bgPalette)
+	var background byte
+	if p.mask&maskShowBackground != 0 && (x >= 8 || p.mask&maskShowBackgroundL != 0) {
+		background = byte(p.tileData>>(32+(7-uint(p.x))*4)) & 0x0F
 	}
-	if p.mask&maskShowBackgroundL == 0 {
-		for x := 0; x < 8; x++ {
-			bgColor[x] = 0
-		}
+	sprite, index := byte(0), -1
+	if p.mask&maskShowSprites != 0 && (x >= 8 || p.mask&maskShowSpritesL != 0) {
+		sprite, index = p.spritePixel(x)
 	}
 
-	var spColor, spPalette [ScreenWidth]byte
-	var spBehind, spIsZero [ScreenWidth]bool
-	if p.mask&maskShowSprites != 0 {
-		p.renderSprites(&spColor, &spPalette, &spBehind, &spIsZero)
-	}
-	if p.mask&maskShowSpritesL == 0 {
-		for x := 0; x < 8; x++ {
-			spColor[x] = 0
-		}
+	bgOpaque := background&0x03 != 0
+	spOpaque := sprite&0x03 != 0
+
+	// Sprite 0 hit: an opaque sprite 0 pixel overlaps an opaque background
+	// pixel. It never happens at x=255.
+	if bgOpaque && spOpaque && p.spriteZero[index] && x != 255 {
+		p.status |= statusSprite0Hit
 	}
 
-	for x := range line {
-		bgOpaque := bgColor[x] != 0
-		spOpaque := spColor[x] != 0
-
-		// Sprite 0 hit: an opaque sprite 0 pixel overlaps an opaque
-		// background pixel. It never happens at x=255.
-		if spOpaque && bgOpaque && spIsZero[x] && x != 255 {
-			p.status |= statusSprite0Hit
-		}
-
-		var address uint16
-		switch {
-		case spOpaque && (!spBehind[x] || !bgOpaque):
-			address = 0x3F10 + uint16(spPalette[x])*4 + uint16(spColor[x])
-		case bgOpaque:
-			address = 0x3F00 + uint16(bgPalette[x])*4 + uint16(bgColor[x])
-		default:
-			address = 0x3F00
-		}
-		line[x] = p.read(address) & 0x3F
+	var address uint16
+	switch {
+	case spOpaque && (!p.spriteBehind[index] || !bgOpaque):
+		address = 0x3F10 | uint16(sprite)
+	case bgOpaque:
+		address = 0x3F00 | uint16(background)
+	default:
+		address = 0x3F00
 	}
+	p.FrameBuffer[p.Scanline*ScreenWidth+x] = p.outputColor(address)
 }
 
-// renderBackground reads the 33 tiles that overlap the scanline (the extra
-// one is for fine X scrolling) starting at the position in v.
-func (p *PPU) renderBackground(color, palette *[ScreenWidth]byte) {
-	v := p.v
-	fineY := (v >> 12) & 0x07
-	table := uint16(0x0000)
-	if p.ctrl&ctrlBackgroundTable != 0 {
-		table = 0x1000
+// outputColor looks up a palette entry, applying the grayscale bit.
+func (p *PPU) outputColor(address uint16) byte {
+	color := p.read(address) & 0x3F
+	if p.mask&maskGrayscale != 0 {
+		color &= 0x30
 	}
-
-	for tile := 0; tile < 33; tile++ {
-		tileIndex := p.read(0x2000 | (v & 0x0FFF))
-
-		// Each attribute byte holds the palettes for a 4x4 tile area, two
-		// bits for each 2x2 tile quadrant
-		attribute := p.read(0x23C0 | (v & 0x0C00) | ((v >> 4) & 0x38) | ((v >> 2) & 0x07))
-		shift := ((v >> 4) & 0x04) | (v & 0x02)
-		tilePalette := (attribute >> shift) & 0x03
-
-		address := table + uint16(tileIndex)*16 + fineY
-		lo := p.read(address)
-		hi := p.read(address + 8)
-
-		for bit := 0; bit < 8; bit++ {
-			x := tile*8 + bit - int(p.x)
-			if x < 0 || x >= ScreenWidth {
-				continue
-			}
-			shift := 7 - bit
-			color[x] = (lo>>shift)&0x01 | ((hi>>shift)&0x01)<<1
-			palette[x] = tilePalette
-		}
-
-		v = incrementX(v)
-	}
+	return color
 }
 
-// renderSprites finds the first 8 sprites on the scanline and draws them,
-// lower OAM indexes in front.
-func (p *PPU) renderSprites(color, palette *[ScreenWidth]byte, behind, isZero *[ScreenWidth]bool) {
-	height := 8
-	if p.ctrl&ctrlSpriteSize8x16 != 0 {
-		height = 16
+// spritePixel returns the first opaque pixel of this line's sprites at x,
+// as palette and color bits, and which of the sprites it came from.
+func (p *PPU) spritePixel(x int) (byte, int) {
+	for i := 0; i < p.spriteCount; i++ {
+		offset := x - int(p.spriteX[i])
+		if offset < 0 || offset > 7 {
+			continue
+		}
+		pixel := byte(p.spritePatterns[i]>>((7-uint(offset))*4)) & 0x0F
+		if pixel&0x03 != 0 {
+			return pixel, i
+		}
+	}
+	return 0, -1
+}
+
+// evaluateSprites finds the first 8 sprites on the next scanline and
+// copies them to secondary OAM. Sprites are drawn one line below their Y
+// coordinate. On hardware this takes dots 65-256: 2 dots to check each
+// sprite's Y coordinate, plus 6 to copy the rest of a sprite that's in
+// range. It's done all at once here, at dot 65, but the overflow flag is
+// still set on the dot hardware would set it.
+//
+// Once 8 sprites are found, a hardware bug makes the PPU look at the wrong
+// byte of each of the following sprites as its Y coordinate, so the
+// overflow flag is unreliable, and games don't depend on it.
+// See: https://www.nesdev.org/wiki/PPU_sprite_evaluation
+func (p *PPU) evaluateSprites() {
+	inRange := func(y byte) bool {
+		row := p.Scanline - int(y)
+		return row >= 0 && row < p.spriteHeight()
 	}
 
+	p.overflowDot = -1
 	count := 0
-	for i := 0; i < 64; i++ {
-		sprite := p.oam[i*4 : i*4+4]
-		// sprites are drawn one line below their Y coordinate
-		row := p.Scanline - (int(sprite[0]) + 1)
-		if row < 0 || row >= height {
+	dot := 65
+	n, m := 0, 0
+	for n < 64 {
+		if count < 8 {
+			sprite := p.oam[n*4 : n*4+4]
+			if inRange(sprite[0]) {
+				copy(p.secondaryOAM[count*4:], sprite)
+				p.secondaryIsZero[count] = n == 0
+				count++
+				dot += 6
+			}
+			dot += 2
+			n++
 			continue
 		}
 
-		count++
-		if count > 8 {
-			p.status |= statusSpriteOverflow
+		if inRange(p.oam[n*4+m]) {
+			p.overflowDot = dot
 			break
 		}
-
-		tile := sprite[1]
-		attributes := sprite[2]
-		if attributes&0x80 != 0 { // flip vertically
-			row = height - 1 - row
-		}
-
-		var address uint16
-		if height == 16 {
-			// 8x16 sprites pick their pattern table with bit 0 of the tile
-			table := uint16(tile&0x01) * 0x1000
-			tile &^= 0x01
-			if row >= 8 {
-				tile++
-				row -= 8
-			}
-			address = table + uint16(tile)*16 + uint16(row)
-		} else {
-			table := uint16(0x0000)
-			if p.ctrl&ctrlSpriteTable != 0 {
-				table = 0x1000
-			}
-			address = table + uint16(tile)*16 + uint16(row)
-		}
-
-		lo := p.read(address)
-		hi := p.read(address + 8)
-
-		for bit := 0; bit < 8; bit++ {
-			x := int(sprite[3]) + bit
-			if x >= ScreenWidth {
-				break
-			}
-			// an earlier sprite already drew here
-			if color[x] != 0 {
-				continue
-			}
-
-			shift := 7 - bit
-			if attributes&0x40 != 0 { // flip horizontally
-				shift = bit
-			}
-			pixel := (lo>>shift)&0x01 | ((hi>>shift)&0x01)<<1
-			if pixel == 0 {
-				continue
-			}
-
-			color[x] = pixel
-			palette[x] = attributes & 0x03
-			behind[x] = attributes&0x20 != 0
-			isZero[x] = i == 0
-		}
+		// the bug: m should stay 0, but it's incremented along with n
+		n++
+		m = (m + 1) & 0x03
+		dot += 2
 	}
+	p.secondaryCount = count
+}
+
+func (p *PPU) spriteHeight() int {
+	if p.ctrl&ctrlSpriteSize8x16 != 0 {
+		return 16
+	}
+	return 8
+}
+
+// fetchSprites fetches the patterns of the sprites in secondary OAM, which
+// hardware does during dots 257-320.
+func (p *PPU) fetchSprites() {
+	height := p.spriteHeight()
+	for i := 0; i < p.secondaryCount; i++ {
+		sprite := p.secondaryOAM[i*4 : i*4+4]
+		row := p.Scanline - int(sprite[0])
+		attributes := sprite[2]
+		p.spritePatterns[i] = p.fetchSprite(sprite[1], attributes, row, height)
+		p.spriteX[i] = sprite[3]
+		p.spriteBehind[i] = attributes&0x20 != 0
+		p.spriteZero[i] = p.secondaryIsZero[i]
+	}
+	p.spriteCount = p.secondaryCount
+}
+
+// fetchSprite returns the row of a sprite's pattern as 8 pixels, 4 bits
+// each (2 for the palette, 2 for the color), flipped as needed.
+func (p *PPU) fetchSprite(tile, attributes byte, row, height int) uint32 {
+	if attributes&0x80 != 0 { // flip vertically
+		row = height - 1 - row
+	}
+
+	var address uint16
+	if height == 16 {
+		// 8x16 sprites pick their pattern table with bit 0 of the tile
+		table := uint16(tile&0x01) * 0x1000
+		tile &^= 0x01
+		if row >= 8 {
+			tile++
+			row -= 8
+		}
+		address = table + uint16(tile)*16 + uint16(row)
+	} else {
+		table := uint16(0x0000)
+		if p.ctrl&ctrlSpriteTable != 0 {
+			table = 0x1000
+		}
+		address = table + uint16(tile)*16 + uint16(row)
+	}
+
+	lo := p.read(address)
+	hi := p.read(address + 8)
+	palette := attributes & 0x03
+
+	var data uint32
+	for i := 0; i < 8; i++ {
+		bit := 7 - i
+		if attributes&0x40 != 0 { // flip horizontally
+			bit = i
+		}
+		color := (lo>>bit)&0x01 | ((hi>>bit)&0x01)<<1
+		data = data<<4 | uint32(palette<<2|color)
+	}
+	return data
 }

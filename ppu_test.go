@@ -417,18 +417,37 @@ func TestConsoleRegisterReadSeesPPUMidInstruction(t *testing.T) {
 }
 
 func TestConsoleRegisterReadBeforeVBlank(t *testing.T) {
-	console := newTestConsole(t, 0xAD, 0x02, 0x20) // LDA $2002
-	// the read happens 11 dots in, one dot before vblank starts
+	console := newTestConsole(t, 0xAD, 0x02, 0x20, 0xEA) // LDA $2002, NOP
+	// the read happens 11 dots in, two dots before vblank starts
 	console.PPU.Scanline = 240
-	console.PPU.Dot = 331
+	console.PPU.Dot = 330
 
 	console.Step()
 
 	if console.CPU.A&statusVBlank != 0 {
 		t.Errorf("LDA $2002 should not see vblank yet, got %02X", console.CPU.A)
 	}
+	console.Step()
 	if console.PPU.status&statusVBlank == 0 {
-		t.Error("vblank should have started by the end of the instruction")
+		t.Error("vblank should start after the read")
+	}
+}
+
+func TestConsoleStatusReadJustBeforeVBlankSuppressesIt(t *testing.T) {
+	console := newTestConsole(t, 0xAD, 0x02, 0x20, 0xEA) // LDA $2002, NOP
+	console.PPU.WriteRegister(0x2000, ctrlNMIEnable)
+	// the read happens on the dot just before vblank starts
+	console.PPU.Scanline = 240
+	console.PPU.Dot = 331
+
+	console.Step()
+	console.Step()
+
+	if console.PPU.status&statusVBlank != 0 {
+		t.Error("reading PPUSTATUS just before vblank should keep it from starting")
+	}
+	if console.CPU.PC == 0xA000 {
+		t.Error("no NMI should happen when vblank is suppressed")
 	}
 }
 

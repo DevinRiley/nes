@@ -18,11 +18,13 @@ const testROMDir = "testroms"
 
 // The test ROMs that pass. Ones that don't yet:
 //
-//   - ppu_vbl_nmi 02, 06, 10, cpu_dummy_writes_ppumem, ppu_read_buffer:
-//     PPU timing and open bus details that need a dot by dot PPU
+//   - ppu_open_bus, ppu_read_buffer, cpu_dummy_writes_ppumem, oam_stress:
+//     the PPU's open bus, and sprite attribute bits that don't exist
 //   - sprdma_and_dmc_dma: when OAM and DMC DMA overlap
 //   - dmc_dma_during_read4 (which reports on screen): DMC DMA landing on
 //     $2007 and $4016 reads is a cycle off
+//   - blargg_ppu_tests_2005.09.15b/power_up_palette: checks for the palette
+//     its author's NES happened to power up with
 var passingTestROMs = []string{
 	"apu_mixer/dmc.nes",
 	"apu_mixer/noise.nes",
@@ -68,12 +70,47 @@ var passingTestROMs = []string{
 	"instr_timing/rom_singles/2-branch_timing.nes",
 	"oam_read/oam_read.nes",
 	"ppu_vbl_nmi/rom_singles/01-vbl_basics.nes",
+	"ppu_vbl_nmi/rom_singles/02-vbl_set_time.nes",
 	"ppu_vbl_nmi/rom_singles/03-vbl_clear_time.nes",
 	"ppu_vbl_nmi/rom_singles/04-nmi_control.nes",
 	"ppu_vbl_nmi/rom_singles/05-nmi_timing.nes",
+	"ppu_vbl_nmi/rom_singles/06-suppression.nes",
 	"ppu_vbl_nmi/rom_singles/07-nmi_on_timing.nes",
 	"ppu_vbl_nmi/rom_singles/08-nmi_off_timing.nes",
 	"ppu_vbl_nmi/rom_singles/09-even_odd_frames.nes",
+	"ppu_vbl_nmi/rom_singles/10-even_odd_timing.nes",
+}
+
+// Older test ROMs that only report their result on screen, and the text
+// they show when they pass.
+var passingScreenTestROMs = map[string]string{
+	"blargg_ppu_tests_2005.09.15b/palette_ram.nes":     "$01",
+	"blargg_ppu_tests_2005.09.15b/sprite_ram.nes":      "$01",
+	"blargg_ppu_tests_2005.09.15b/vbl_clear_time.nes":  "$01",
+	"blargg_ppu_tests_2005.09.15b/vram_access.nes":     "$01",
+	"sprite_hit_tests_2005.10.05/01.basics.nes":        "PASSED",
+	"sprite_hit_tests_2005.10.05/02.alignment.nes":     "PASSED",
+	"sprite_hit_tests_2005.10.05/03.corners.nes":       "PASSED",
+	"sprite_hit_tests_2005.10.05/04.flip.nes":          "PASSED",
+	"sprite_hit_tests_2005.10.05/05.left_clip.nes":     "PASSED",
+	"sprite_hit_tests_2005.10.05/06.right_edge.nes":    "PASSED",
+	"sprite_hit_tests_2005.10.05/07.screen_bottom.nes": "PASSED",
+	"sprite_hit_tests_2005.10.05/08.double_height.nes": "PASSED",
+	"sprite_hit_tests_2005.10.05/09.timing_basics.nes": "PASSED",
+	"sprite_hit_tests_2005.10.05/10.timing_order.nes":  "PASSED",
+	"sprite_hit_tests_2005.10.05/11.edge_timing.nes":   "PASSED",
+	"sprite_overflow_tests/1.Basics.nes":               "PASSED",
+	"sprite_overflow_tests/2.Details.nes":              "PASSED",
+	"sprite_overflow_tests/3.Timing.nes":               "PASSED",
+	"sprite_overflow_tests/4.Obscure.nes":              "PASSED",
+	"sprite_overflow_tests/5.Emulator.nes":             "PASSED",
+	"vbl_nmi_timing/1.frame_basics.nes":                "PASSED",
+	"vbl_nmi_timing/2.vbl_timing.nes":                  "PASSED",
+	"vbl_nmi_timing/3.even_odd_frames.nes":             "PASSED",
+	"vbl_nmi_timing/4.vbl_clear_timing.nes":            "PASSED",
+	"vbl_nmi_timing/5.nmi_suppression.nes":             "PASSED",
+	"vbl_nmi_timing/6.nmi_disable.nes":                 "PASSED",
+	"vbl_nmi_timing/7.nmi_timing.nes":                  "PASSED",
 }
 
 func TestROMs(t *testing.T) {
@@ -90,6 +127,42 @@ func TestROMs(t *testing.T) {
 			}
 		})
 	}
+
+	for path, passed := range passingScreenTestROMs {
+		path, passed := path, passed
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			if text := runScreenTestROM(t, filepath.Join(testROMDir, path)); !strings.Contains(text, passed) {
+				t.Errorf("expected %q on screen, got %q", passed, text)
+			}
+		})
+	}
+}
+
+// runScreenTestROM runs a ROM for 10 seconds and returns the text it
+// leaves in the first nametable. These ROMs use ASCII codes as tile
+// numbers.
+func runScreenTestROM(t *testing.T, path string) string {
+	rom, err := loadRom(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	console, err := NewConsole(rom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for frame := 0; frame < 600; frame++ {
+		console.StepFrame()
+	}
+
+	var text strings.Builder
+	for _, tile := range console.PPU.nametables[:0x3C0] {
+		if tile < 0x20 || tile > 0x7E {
+			tile = ' '
+		}
+		text.WriteByte(tile)
+	}
+	return strings.Join(strings.Fields(text.String()), " ")
 }
 
 // runTestROM runs a ROM until it reports a result, and returns its message
