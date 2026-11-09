@@ -130,6 +130,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x0A,
 		Exec:                ASL,
 	},
+	0x0B: Instruction{
+		Bytes:               2,
+		Cycles:              2,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Immediate,
+		Assembly:            "*ANC",
+		Opcode:              0x0B,
+		Exec:                ANC,
+	},
 	0x0C: Instruction{
 		Bytes:               3,
 		Cycles:              4,
@@ -390,6 +399,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "ROL",
 		Opcode:              0x2A,
 		Exec:                ROL,
+	},
+	0x2B: Instruction{
+		Bytes:               2,
+		Cycles:              2,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Immediate,
+		Assembly:            "*ANC",
+		Opcode:              0x2B,
+		Exec:                ANC,
 	},
 	0x2C: Instruction{
 		Bytes:               3,
@@ -652,6 +670,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x4A,
 		Exec:                LSR,
 	},
+	0x4B: Instruction{
+		Bytes:               2,
+		Cycles:              2,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Immediate,
+		Assembly:            "*ALR",
+		Opcode:              0x4B,
+		Exec:                ALR,
+	},
 	0x4C: Instruction{
 		Bytes:               3,
 		Cycles:              3,
@@ -912,6 +939,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "ROR",
 		Opcode:              0x6A,
 		Exec:                ROR,
+	},
+	0x6B: Instruction{
+		Bytes:               2,
+		Cycles:              2,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Immediate,
+		Assembly:            "*ARR",
+		Opcode:              0x6B,
+		Exec:                ARR,
 	},
 	0x6C: Instruction{
 		Bytes:               3,
@@ -1183,6 +1219,15 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x8A,
 		Exec:                TXA,
 	},
+	0x8B: Instruction{
+		Bytes:               2,
+		Cycles:              2,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Immediate,
+		Assembly:            "*XAA",
+		Opcode:              0x8B,
+		Exec:                XAA,
+	},
 	0x8C: Instruction{
 		Bytes:               3,
 		Cycles:              4,
@@ -1236,6 +1281,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "STA",
 		Opcode:              0x91,
 		Exec:                STA,
+	},
+	0x93: Instruction{
+		Bytes:               2,
+		Cycles:              6,
+		AddCycleOnPageCross: false,
+		AddressingMode:      IndirectIndexed,
+		Assembly:            "*AHX",
+		Opcode:              0x93,
+		Exec:                AHX,
 	},
 	0x94: Instruction{
 		Bytes:               2,
@@ -1300,6 +1354,24 @@ var instructionMap = map[uint8]Instruction{
 		Opcode:              0x9A,
 		Exec:                TXS,
 	},
+	0x9B: Instruction{
+		Bytes:               3,
+		Cycles:              5,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteY,
+		Assembly:            "*TAS",
+		Opcode:              0x9B,
+		Exec:                TAS,
+	},
+	0x9C: Instruction{
+		Bytes:               3,
+		Cycles:              5,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteX,
+		Assembly:            "*SHY",
+		Opcode:              0x9C,
+		Exec:                SHY,
+	},
 	0x9D: Instruction{
 		Bytes:               3,
 		Cycles:              5,
@@ -1308,6 +1380,24 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "STA",
 		Opcode:              0x9D,
 		Exec:                STA,
+	},
+	0x9E: Instruction{
+		Bytes:               3,
+		Cycles:              5,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteY,
+		Assembly:            "*SHX",
+		Opcode:              0x9E,
+		Exec:                SHX,
+	},
+	0x9F: Instruction{
+		Bytes:               3,
+		Cycles:              5,
+		AddCycleOnPageCross: false,
+		AddressingMode:      AbsoluteY,
+		Assembly:            "*AHX",
+		Opcode:              0x9F,
+		Exec:                AHX,
 	},
 	0xA0: Instruction{
 		Bytes:               2,
@@ -1407,6 +1497,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "TAX",
 		Opcode:              0xAA,
 		Exec:                TAX,
+	},
+	0xAB: Instruction{
+		Bytes:               2,
+		Cycles:              2,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Immediate,
+		Assembly:            "*LXA",
+		Opcode:              0xAB,
+		Exec:                LXA,
 	},
 	0xAC: Instruction{
 		Bytes:               3,
@@ -1533,6 +1632,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "TSX",
 		Opcode:              0xBA,
 		Exec:                TSX,
+	},
+	0xBB: Instruction{
+		Bytes:               3,
+		Cycles:              4,
+		AddCycleOnPageCross: true,
+		AddressingMode:      AbsoluteY,
+		Assembly:            "*LAS",
+		Opcode:              0xBB,
+		Exec:                LAS,
 	},
 	0xBC: Instruction{
 		Bytes:               3,
@@ -1668,6 +1776,15 @@ var instructionMap = map[uint8]Instruction{
 		Assembly:            "DEX",
 		Opcode:              0xCA,
 		Exec:                DEX,
+	},
+	0xCB: Instruction{
+		Bytes:               2,
+		Cycles:              2,
+		AddCycleOnPageCross: false,
+		AddressingMode:      Immediate,
+		Assembly:            "*AXS",
+		Opcode:              0xCB,
+		Exec:                AXS,
 	},
 	0xCC: Instruction{
 		Bytes:               3,
@@ -2466,6 +2583,98 @@ var SLO = func(cpu *CPU, context *InstructionContext) {
 var SRE = func(cpu *CPU, context *InstructionContext) {
 	cpu.A ^= cpu.modify(context, func(operand byte) byte { return shiftRight(cpu, operand) })
 	cpu.setZeroAndNegativeFlags(cpu.A)
+}
+
+// ANC: AND, then copy the negative flag to carry
+var ANC = func(cpu *CPU, context *InstructionContext) {
+	AND(cpu, context)
+	cpu.CFlag = cpu.NFlag
+}
+
+// ALR: AND then LSR A
+var ALR = func(cpu *CPU, context *InstructionContext) {
+	cpu.A = shiftRight(cpu, cpu.A&cpu.read(context.Address))
+}
+
+// ARR: AND then ROR A, with carry and overflow from bits 6 and 5 of the
+// result
+var ARR = func(cpu *CPU, context *InstructionContext) {
+	cpu.A &= cpu.read(context.Address)
+	cpu.A = cpu.A>>1 | cpu.flagToInt(cpu.CFlag)<<7
+	cpu.setZeroAndNegativeFlags(cpu.A)
+	cpu.CFlag = cpu.A&0x40 != 0
+	cpu.VFlag = (cpu.A>>6^cpu.A>>5)&0x01 != 0
+}
+
+// AXS (also called SBX): X = (A AND X) - operand, setting flags like CMP
+var AXS = func(cpu *CPU, context *InstructionContext) {
+	operand := cpu.read(context.Address)
+	value := cpu.A & cpu.X
+	compare(cpu, value, operand)
+	cpu.X = value - operand
+}
+
+// LAS: A, X and SP = memory AND SP
+var LAS = func(cpu *CPU, context *InstructionContext) {
+	value := cpu.read(context.Address) & cpu.SP
+	cpu.A, cpu.X, cpu.SP = value, value, value
+	cpu.setZeroAndNegativeFlags(value)
+}
+
+// The next instructions are unstable on real hardware: their results
+// depend on the chip and even its temperature. These are the most common
+// results, and what emulators usually do.
+
+// LXA (also called ATX): A and X = operand. On hardware, A is first ORed
+// with a chip-dependent "magic" value; this uses $FF.
+var LXA = func(cpu *CPU, context *InstructionContext) {
+	LDA(cpu, context)
+	cpu.X = cpu.A
+}
+
+// XAA (also called ANE): A = (A OR magic) AND X AND operand, with $EE as
+// the magic value
+var XAA = func(cpu *CPU, context *InstructionContext) {
+	cpu.A = (cpu.A | 0xEE) & cpu.X & cpu.read(context.Address)
+	cpu.setZeroAndNegativeFlags(cpu.A)
+}
+
+// SHY, SHX, AHX, and TAS store a register ANDed with the high byte of the
+// target address plus 1. See storeHigh.
+var SHY = func(cpu *CPU, context *InstructionContext) {
+	storeHigh(cpu, context, cpu.Y, cpu.X)
+}
+
+var SHX = func(cpu *CPU, context *InstructionContext) {
+	storeHigh(cpu, context, cpu.X, cpu.Y)
+}
+
+var AHX = func(cpu *CPU, context *InstructionContext) {
+	storeHigh(cpu, context, cpu.A&cpu.X, cpu.Y)
+}
+
+// TAS (also called SHS): SP = A AND X, then store it like SHX
+var TAS = func(cpu *CPU, context *InstructionContext) {
+	cpu.SP = cpu.A & cpu.X
+	storeHigh(cpu, context, cpu.SP, cpu.Y)
+}
+
+// storeHigh writes value AND (the high byte of the base address + 1) to
+// an indexed address. When adding the index crosses a page, the 6502 uses
+// the value it's storing as the high byte of the address.
+func storeHigh(cpu *CPU, context *InstructionContext, value byte, index byte) {
+	high := byte(context.Address >> 8)
+	crossed := byte(context.Address) < index
+	if !crossed {
+		high++
+	}
+	value &= high
+
+	address := context.Address
+	if crossed {
+		address = uint16(value)<<8 | address&0x00FF
+	}
+	cpu.write(address, value)
 }
 
 // branch jumps to the address the Relative addressing mode worked out if
