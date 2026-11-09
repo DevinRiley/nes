@@ -1,21 +1,17 @@
 package main
 
-// Console wires the CPU, PPU, and cartridge together and keeps their clocks
-// in step: the PPU runs 3 dots for every CPU cycle.
+// Console wires the CPU, PPU, APU, and cartridge together and keeps their
+// clocks in step: the PPU runs 3 dots and the APU 1 cycle for every CPU
+// cycle.
 //
-// The CPU runs a whole instruction at a time and the PPU and APU catch up
-// afterwards. When an instruction touches a PPU or APU register, they are
-// first caught up to the cycle of that access, so the CPU sees (and
-// changes) them at the right moment instead of at the start of the
-// instruction.
+// Every CPU cycle is one bus access, and the console is the CPU's Clock: it
+// runs the PPU and APU for part of the cycle before the access and the rest
+// after, so the CPU sees and changes their registers at the right moment.
 type Console struct {
 	CPU *CPU
 	PPU *PPU
 	APU *APU
 	Bus *Bus
-
-	// The CPU cycle the PPU and APU have been run up to
-	cycle uint
 }
 
 func NewConsole(rom *ROM) (*Console, error) {
@@ -26,44 +22,34 @@ func NewConsole(rom *ROM) (*Console, error) {
 
 	bus := NewBus(mapper)
 	cpu := NewCPU(bus)
-	cpu.Reset()
+	console := &Console{CPU: cpu, PPU: bus.PPU, APU: bus.APU, Bus: bus}
 
-	console := &Console{CPU: cpu, PPU: bus.PPU, APU: bus.APU, Bus: bus, cycle: cpu.Cycles}
-	bus.CatchUp = func() {
-		console.runTo(cpu.AccessCycle)
-	}
+	cpu.Clock = console
+	cpu.FillDMC = bus.APU.FillDMC
+	bus.APU.StartDMA = cpu.StartDMCDMA
+	bus.StartOAMDMA = cpu.StartOAMDMA
+	cpu.Reset()
 
 	return console, nil
 }
 
-// Step runs one CPU instruction (or interrupt), then catches the PPU and
-// APU up.
-func (c *Console) Step() {
-	switch {
-	case c.PPU.TakeNMI():
-		c.CPU.NMI()
-	case c.APU.IRQ() && !c.CPU.IFlag:
-		c.CPU.IRQ()
-	default:
-		c.CPU.Exec()
-	}
-
-	// DMA halts the CPU while it copies sprites or fetches DMC samples
-	c.CPU.Cycles += c.Bus.DMACycles
-	c.Bus.DMACycles = 0
-
-	c.runTo(c.CPU.Cycles)
+// StartCycle runs the part of a CPU cycle before its bus access: 2 of the
+// 3 PPU dots, and the APU.
+func (c *Console) StartCycle() {
+	c.PPU.Step()
+	c.PPU.Step()
+	c.APU.Step()
 }
 
-// runTo runs the PPU and APU until they reach the given CPU cycle.
-func (c *Console) runTo(cycle uint) {
-	for c.cycle < cycle {
-		c.PPU.Step()
-		c.PPU.Step()
-		c.PPU.Step()
-		c.APU.Step()
-		c.cycle++
-	}
+// EndCycle runs the rest of the CPU cycle and reports the interrupt lines.
+func (c *Console) EndCycle() (nmi, irq bool) {
+	c.PPU.Step()
+	return c.PPU.NMILine(), c.APU.IRQ()
+}
+
+// Step runs one CPU instruction, and an interrupt if one is pending.
+func (c *Console) Step() {
+	c.CPU.Step()
 }
 
 // StepFrame runs until the PPU finishes drawing a frame.

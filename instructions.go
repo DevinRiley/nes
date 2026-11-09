@@ -19,6 +19,11 @@ const (
 	ZeroPageY                      // 13
 )
 
+// Instruction describes an opcode. The CPU works out how long an
+// instruction takes from the bus accesses it makes, so Cycles isn't used
+// to run it; a test checks every instruction takes as long as it says.
+// AddCycleOnPageCross is used: it marks the instructions that only make
+// the extra read for indexed addressing when the index crosses a page.
 type Instruction struct {
 	Bytes               uint16
 	Cycles              uint
@@ -30,7 +35,6 @@ type Instruction struct {
 }
 
 type InstructionContext struct {
-	PageCrossed    bool
 	Address        uint16
 	AddressingMode AddressingMode
 }
@@ -2134,44 +2138,40 @@ var add = func(cpu *CPU, operand byte) {
 	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
+// Subtraction is the same as addition of the one's complement. Here we
+// flip the bits of the operand (i.e. take the one's complement) and then
+// run the same logic as the ADC instruction
+var subtract = func(cpu *CPU, operand byte) {
+	add(cpu, ^operand)
+}
+
 var AND = func(cpu *CPU, context *InstructionContext) {
-	cpu.A = (cpu.A & cpu.Memory.Read(context.Address))
+	cpu.A = (cpu.A & cpu.read(context.Address))
 	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
 var ADC = func(cpu *CPU, context *InstructionContext) {
-	add(cpu, cpu.Memory.Read(context.Address))
+	add(cpu, cpu.read(context.Address))
 }
 
 var ASL = func(cpu *CPU, context *InstructionContext) {
-	cpu.modify(context, func(operand byte) byte {
-		cpu.CFlag = operand&0x80 != 0
-		result := operand << 1
-		cpu.setZeroAndNegativeFlags(result)
-		return result
-	})
+	cpu.modify(context, func(operand byte) byte { return shiftLeft(cpu, operand) })
 }
 
 var BCC = func(cpu *CPU, context *InstructionContext) {
-	if !cpu.CFlag {
-		branchRelative(cpu, context)
-	}
+	branch(cpu, context, !cpu.CFlag)
 }
 
 var BCS = func(cpu *CPU, context *InstructionContext) {
-	if cpu.CFlag {
-		branchRelative(cpu, context)
-	}
+	branch(cpu, context, cpu.CFlag)
 }
 
 var BEQ = func(cpu *CPU, context *InstructionContext) {
-	if cpu.ZFlag {
-		branchRelative(cpu, context)
-	}
+	branch(cpu, context, cpu.ZFlag)
 }
 
 var BIT = func(cpu *CPU, context *InstructionContext) {
-	operand := cpu.Memory.Read(context.Address)
+	operand := cpu.read(context.Address)
 	if (cpu.A & operand) == 0 {
 		cpu.ZFlag = true
 	} else {
@@ -2183,49 +2183,39 @@ var BIT = func(cpu *CPU, context *InstructionContext) {
 }
 
 var BMI = func(cpu *CPU, context *InstructionContext) {
-	if cpu.NFlag {
-		branchRelative(cpu, context)
-	}
+	branch(cpu, context, cpu.NFlag)
 }
 
 var BNE = func(cpu *CPU, context *InstructionContext) {
-	if !cpu.ZFlag {
-		branchRelative(cpu, context)
-	}
+	branch(cpu, context, !cpu.ZFlag)
 }
 
 var BPL = func(cpu *CPU, context *InstructionContext) {
-	if !cpu.NFlag {
-		branchRelative(cpu, context)
-	}
+	branch(cpu, context, !cpu.NFlag)
 }
 
 var BRK = func(cpu *CPU, context *InstructionContext) {
-	// push the PC onto the stack
-	cpu.stackPush(byte(cpu.PC >> 8)) // high byte first
-	cpu.stackPush(byte(cpu.PC))      // then the low byte
+	// BRK is 2 bytes, the second is padding that the addressing cycle read
+	cpu.PC++
+	cpu.stackPush16(cpu.PC)
+	vector := cpu.interruptVector(0xFFFE)
 	// push the status flags onto the stack
 	// Bits 5 and 4 are always set
 	// See: https://wiki.nesdev.com/w/index.php/Status_flags#The_B_flag
 	cpu.stackPush(cpu.flagsToByte() | 0x30)
 	// Set disable interupt flag
 	cpu.IFlag = true
-	// load the interrupt address from $FFFE and $FFFF
-	lo := uint16(cpu.Memory.Read(0xFFFE))
-	hi := uint16(cpu.Memory.Read(0xFFFF))
-	cpu.PC = (hi << 8) | lo
+	cpu.PC = cpu.readVector(vector)
+	// the first instruction of the handler always runs before an NMI
+	cpu.prevNeedNMI = false
 }
 
 var BVC = func(cpu *CPU, context *InstructionContext) {
-	if !cpu.VFlag {
-		branchRelative(cpu, context)
-	}
+	branch(cpu, context, !cpu.VFlag)
 }
 
 var BVS = func(cpu *CPU, context *InstructionContext) {
-	if cpu.VFlag {
-		branchRelative(cpu, context)
-	}
+	branch(cpu, context, cpu.VFlag)
 }
 
 var CLC = func(cpu *CPU, context *InstructionContext) {
@@ -2245,19 +2235,19 @@ var CLV = func(cpu *CPU, context *InstructionContext) {
 }
 
 var CMP = func(cpu *CPU, context *InstructionContext) {
-	compare(cpu, cpu.A, cpu.Memory.Read(context.Address))
+	compare(cpu, cpu.A, cpu.read(context.Address))
 }
 
 var CPX = func(cpu *CPU, context *InstructionContext) {
-	compare(cpu, cpu.X, cpu.Memory.Read(context.Address))
+	compare(cpu, cpu.X, cpu.read(context.Address))
 }
 
 var CPY = func(cpu *CPU, context *InstructionContext) {
-	compare(cpu, cpu.Y, cpu.Memory.Read(context.Address))
+	compare(cpu, cpu.Y, cpu.read(context.Address))
 }
 
 var DEC = func(cpu *CPU, context *InstructionContext) {
-	cpu.Memory.Write(context.Address, decrement(cpu, cpu.Memory.Read(context.Address)))
+	cpu.modify(context, func(operand byte) byte { return decrement(cpu, operand) })
 }
 
 var DEX = func(cpu *CPU, context *InstructionContext) {
@@ -2269,13 +2259,13 @@ var DEY = func(cpu *CPU, context *InstructionContext) {
 }
 
 var EOR = func(cpu *CPU, context *InstructionContext) {
-	operand := cpu.Memory.Read(context.Address)
+	operand := cpu.read(context.Address)
 	cpu.A = cpu.A ^ operand
 	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
 var INC = func(cpu *CPU, context *InstructionContext) {
-	cpu.Memory.Write(context.Address, increment(cpu, cpu.Memory.Read(context.Address)))
+	cpu.modify(context, func(operand byte) byte { return increment(cpu, operand) })
 }
 
 var INX = func(cpu *CPU, context *InstructionContext) {
@@ -2290,39 +2280,43 @@ var JMP = func(cpu *CPU, context *InstructionContext) {
 	cpu.PC = context.Address
 }
 
+// On hardware, JSR pushes the return address before it reads the high
+// byte of the target. Here both bytes are read first, which only changes
+// the order of a ROM read and two stack writes.
 var JSR = func(cpu *CPU, context *InstructionContext) {
+	cpu.read(0x100 | uint16(cpu.SP)) // while it holds the low byte
 	cpu.stackPush16(cpu.PC - 1)
 	cpu.PC = context.Address
 }
 
 var LDA = func(cpu *CPU, context *InstructionContext) {
-	cpu.A = cpu.Memory.Read(context.Address)
+	cpu.A = cpu.read(context.Address)
 	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
 var LDX = func(cpu *CPU, context *InstructionContext) {
-	cpu.X = cpu.Memory.Read(context.Address)
+	cpu.X = cpu.read(context.Address)
 	cpu.setZeroAndNegativeFlags(cpu.X)
 }
 
 var LDY = func(cpu *CPU, context *InstructionContext) {
-	cpu.Y = cpu.Memory.Read(context.Address)
+	cpu.Y = cpu.read(context.Address)
 	cpu.setZeroAndNegativeFlags(cpu.Y)
 }
 
 var LSR = func(cpu *CPU, context *InstructionContext) {
-	cpu.modify(context, func(operand byte) byte {
-		cpu.CFlag = cpu.intToFlag(operand & 0x01)
-		result := operand >> 1
-		cpu.setZeroAndNegativeFlags(result)
-		return result
-	})
+	cpu.modify(context, func(operand byte) byte { return shiftRight(cpu, operand) })
 }
 
-var NOP = func(cpu *CPU, context *InstructionContext) {}
+// NOP reads its operand, if it has one, like any other instruction
+var NOP = func(cpu *CPU, context *InstructionContext) {
+	if context.AddressingMode != Implied {
+		cpu.read(context.Address)
+	}
+}
 
 var ORA = func(cpu *CPU, context *InstructionContext) {
-	cpu.A = cpu.A | cpu.Memory.Read(context.Address)
+	cpu.A = cpu.A | cpu.read(context.Address)
 	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
@@ -2338,53 +2332,39 @@ var PHP = func(cpu *CPU, context *InstructionContext) {
 }
 
 var PLA = func(cpu *CPU, context *InstructionContext) {
+	cpu.read(0x100 | uint16(cpu.SP)) // while incrementing SP
 	cpu.A = cpu.stackPop()
 	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
 var PLP = func(cpu *CPU, context *InstructionContext) {
+	cpu.read(0x100 | uint16(cpu.SP)) // while incrementing SP
 	cpu.byteToFlags(cpu.stackPop()&0xEF | 0x20)
 }
 
 var ROL = func(cpu *CPU, context *InstructionContext) {
-	cpu.modify(context, func(operand byte) byte {
-		flag := cpu.intToFlag(operand & 0x80)
-		result := operand<<1 | cpu.flagToInt(cpu.CFlag)
-		cpu.CFlag = flag
-		cpu.setZeroAndNegativeFlags(result)
-		return result
-	})
+	cpu.modify(context, func(operand byte) byte { return rotateLeft(cpu, operand) })
 }
 
 var ROR = func(cpu *CPU, context *InstructionContext) {
-	cpu.modify(context, func(operand byte) byte {
-		flag := cpu.intToFlag(operand & 0x01)
-		result := operand >> 1
-		if cpu.CFlag {
-			result = result | 0x80
-		}
-		cpu.CFlag = flag
-		cpu.setZeroAndNegativeFlags(result)
-		return result
-	})
+	cpu.modify(context, func(operand byte) byte { return rotateRight(cpu, operand) })
 }
 
 var RTI = func(cpu *CPU, context *InstructionContext) {
+	cpu.read(0x100 | uint16(cpu.SP)) // while incrementing SP
 	cpu.byteToFlags(cpu.stackPop()&0xEF | 0x20)
 	cpu.PC = cpu.stackPop16()
 }
 
 var RTS = func(cpu *CPU, context *InstructionContext) {
-	cpu.PC = cpu.stackPop16() + 1
+	cpu.read(0x100 | uint16(cpu.SP)) // while incrementing SP
+	cpu.PC = cpu.stackPop16()
+	cpu.read(cpu.PC) // while incrementing the PC
+	cpu.PC++
 }
 
 var SBC = func(cpu *CPU, context *InstructionContext) {
-	// Subtraction is the same as addition of the one's
-	// complement. Here we flip the bits of the operand
-	// (i.e. take the one's complement) and then run the
-	// same logic as the ADC instruction
-	operand := cpu.Memory.Read(context.Address)
-	add(cpu, ^operand)
+	subtract(cpu, cpu.read(context.Address))
 }
 
 var SEC = func(cpu *CPU, context *InstructionContext) {
@@ -2400,15 +2380,15 @@ var SEI = func(cpu *CPU, context *InstructionContext) {
 }
 
 var STA = func(cpu *CPU, context *InstructionContext) {
-	cpu.Memory.Write(context.Address, cpu.A)
+	cpu.write(context.Address, cpu.A)
 }
 
 var STX = func(cpu *CPU, context *InstructionContext) {
-	cpu.Memory.Write(context.Address, cpu.X)
+	cpu.write(context.Address, cpu.X)
 }
 
 var STY = func(cpu *CPU, context *InstructionContext) {
-	cpu.Memory.Write(context.Address, cpu.Y)
+	cpu.write(context.Address, cpu.Y)
 }
 
 var TAX = func(cpu *CPU, context *InstructionContext) {
@@ -2441,19 +2421,17 @@ var TYA = func(cpu *CPU, context *InstructionContext) {
 }
 
 // Unofficial opcodes. Most of these combine a read-modify-write instruction
-// with an ALU instruction on the same operand.
+// with an ALU instruction on the result.
 // See: https://www.nesdev.org/wiki/CPU_unofficial_opcodes
 
 // DCP: DEC then CMP
 var DCP = func(cpu *CPU, context *InstructionContext) {
-	DEC(cpu, context)
-	CMP(cpu, context)
+	compare(cpu, cpu.A, cpu.modify(context, func(operand byte) byte { return operand - 1 }))
 }
 
 // ISB (also called ISC): INC then SBC
 var ISB = func(cpu *CPU, context *InstructionContext) {
-	INC(cpu, context)
-	SBC(cpu, context)
+	subtract(cpu, cpu.modify(context, func(operand byte) byte { return operand + 1 }))
 }
 
 // LAX: LDA then TAX
@@ -2464,51 +2442,53 @@ var LAX = func(cpu *CPU, context *InstructionContext) {
 
 // RLA: ROL then AND
 var RLA = func(cpu *CPU, context *InstructionContext) {
-	ROL(cpu, context)
-	AND(cpu, context)
+	cpu.A &= cpu.modify(context, func(operand byte) byte { return rotateLeft(cpu, operand) })
+	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
 // RRA: ROR then ADC
 var RRA = func(cpu *CPU, context *InstructionContext) {
-	ROR(cpu, context)
-	ADC(cpu, context)
+	add(cpu, cpu.modify(context, func(operand byte) byte { return rotateRight(cpu, operand) }))
 }
 
 // SAX: store A AND X, without affecting any flags
 var SAX = func(cpu *CPU, context *InstructionContext) {
-	cpu.Memory.Write(context.Address, cpu.A&cpu.X)
+	cpu.write(context.Address, cpu.A&cpu.X)
 }
 
 // SLO: ASL then ORA
 var SLO = func(cpu *CPU, context *InstructionContext) {
-	ASL(cpu, context)
-	ORA(cpu, context)
+	cpu.A |= cpu.modify(context, func(operand byte) byte { return shiftLeft(cpu, operand) })
+	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
 // SRE: LSR then EOR
 var SRE = func(cpu *CPU, context *InstructionContext) {
-	LSR(cpu, context)
-	EOR(cpu, context)
+	cpu.A ^= cpu.modify(context, func(operand byte) byte { return shiftRight(cpu, operand) })
+	cpu.setZeroAndNegativeFlags(cpu.A)
 }
 
-func branchRelative(cpu *CPU, context *InstructionContext) {
-	var branchLocation uint16
-
-	cpu.Cycles += 1
-	// convert operand to signed offset
-	relativeAddress := int8(cpu.Memory.Read(context.Address))
-	// convert signed offset to 16bit unsigned. If we don't convert
-	// to a signed int8 first, we will not preserve the sign bits
-	// meaning that addition will not correctly handle negative
-	// operands
-	branchLocation = cpu.PC + uint16(relativeAddress)
-
-	if (branchLocation & 0xFF00) != (cpu.PC & 0xFF00) {
-		// page crossed: one more cycle on top of the one for taking the branch
-		cpu.Cycles += 1
+// branch jumps to the address the Relative addressing mode worked out if
+// condition is true. Taking the branch takes a cycle, and crossing into
+// another page takes one more, while the 6502 fixes up the high byte of
+// the PC.
+func branch(cpu *CPU, context *InstructionContext, condition bool) {
+	if !condition {
+		return
 	}
 
-	cpu.PC = branchLocation
+	// A taken branch that stays on the same page doesn't poll for
+	// interrupts on its last cycle, so an IRQ that arrives during it waits
+	// until after the next instruction.
+	if cpu.runIRQ && !cpu.prevRunIRQ {
+		cpu.runIRQ = false
+	}
+
+	cpu.read(cpu.PC)
+	if context.Address&0xFF00 != cpu.PC&0xFF00 {
+		cpu.read(cpu.PC&0xFF00 | context.Address&0x00FF)
+	}
+	cpu.PC = context.Address
 }
 
 func compare(cpu *CPU, register byte, operand byte) {
@@ -2527,5 +2507,38 @@ func increment(cpu *CPU, target byte) byte {
 	result := target + 1
 	cpu.setZeroAndNegativeFlags(result)
 
+	return result
+}
+
+func shiftLeft(cpu *CPU, operand byte) byte {
+	cpu.CFlag = operand&0x80 != 0
+	result := operand << 1
+	cpu.setZeroAndNegativeFlags(result)
+	return result
+}
+
+func shiftRight(cpu *CPU, operand byte) byte {
+	cpu.CFlag = cpu.intToFlag(operand & 0x01)
+	result := operand >> 1
+	cpu.setZeroAndNegativeFlags(result)
+	return result
+}
+
+func rotateLeft(cpu *CPU, operand byte) byte {
+	flag := cpu.intToFlag(operand & 0x80)
+	result := operand<<1 | cpu.flagToInt(cpu.CFlag)
+	cpu.CFlag = flag
+	cpu.setZeroAndNegativeFlags(result)
+	return result
+}
+
+func rotateRight(cpu *CPU, operand byte) byte {
+	flag := cpu.intToFlag(operand & 0x01)
+	result := operand >> 1
+	if cpu.CFlag {
+		result = result | 0x80
+	}
+	cpu.CFlag = flag
+	cpu.setZeroAndNegativeFlags(result)
 	return result
 }

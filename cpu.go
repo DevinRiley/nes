@@ -19,12 +19,39 @@ type CPU struct {
 	ZFlag  bool // zero flag
 	CFlag  bool // carry flag
 	Cycles uint
-	// The cycle the current instruction reads or writes its operand on,
-	// which for almost every instruction is its last cycle. The console
-	// uses this to catch the PPU up before a PPU register access.
-	AccessCycle uint
-	Memory      Memory
-	Debug       bool
+	Memory Memory
+	Debug  bool
+
+	// Clock runs the rest of the console alongside the CPU. Every CPU
+	// cycle is exactly one read or write on the bus, and the clock is
+	// advanced around each one. It's nil in tests that only need the CPU.
+	Clock Clock
+
+	// Interrupt state, sampled at the end of every cycle. See endCycle.
+	nmiLine     bool
+	needNMI     bool
+	prevNeedNMI bool
+	runIRQ      bool
+	prevRunIRQ  bool
+
+	// DMA, which halts the CPU on its next read cycle. See dma.go.
+	needHalt      bool
+	needDummyRead bool
+	oamDMA        bool
+	oamDMAPage    byte
+	dmcDMA        bool
+	dmcAddress    uint16
+	// FillDMC receives the sample byte a DMC DMA read
+	FillDMC func(value byte)
+}
+
+// Clock is the rest of the console, which runs in lockstep with the CPU.
+// StartCycle is called before each bus access and EndCycle after it, so
+// the PPU and APU can run partway into the cycle before the CPU's access
+// happens. EndCycle returns the levels of the NMI and IRQ lines.
+type Clock interface {
+	StartCycle()
+	EndCycle() (nmi, irq bool)
 }
 
 func (cpu *CPU) Print() {
@@ -48,68 +75,135 @@ func (cpu *CPU) PrintTest(instruction Instruction) {
 		cpu.A, cpu.X, cpu.Y, cpu.flagsToByte(), cpu.SP, (cpu.Cycles*3)%341)
 }
 
+// Step runs one instruction, then the interrupt handler's entry sequence
+// if an interrupt was signaled in time.
+func (cpu *CPU) Step() {
+	cpu.Exec()
+	if cpu.prevNeedNMI || cpu.prevRunIRQ {
+		cpu.interrupt()
+	}
+}
+
+// Exec runs one instruction. Instructions take one cycle per bus access,
+// including the dummy reads and writes the 6502 makes along the way, so
+// the cycle count comes out right without being looked up.
 func (cpu *CPU) Exec() {
-	opcode := cpu.Memory.Read(cpu.PC)
+	if cpu.Debug {
+		if instruction, ok := instructionMap[cpu.Memory.Read(cpu.PC)]; ok {
+			cpu.PrintTest(instruction)
+		}
+	}
+
+	opcode := cpu.fetch()
 	instruction, ok := instructionMap[opcode]
 	if !ok {
-		panic(fmt.Sprintf("unimplemented opcode $%02X at $%04X", opcode, cpu.PC))
+		panic(fmt.Sprintf("unimplemented opcode $%02X at $%04X", opcode, cpu.PC-1))
 	}
 
-	context := context(cpu, opcode)
+	instruction.Exec(cpu, cpu.address(instruction))
+}
 
-	if cpu.Debug {
-		cpu.PrintTest(instruction)
+// read and write are the CPU's bus accesses, each of which takes a cycle.
+// DMA can only halt the CPU on a read.
+func (cpu *CPU) read(address uint16) byte {
+	if cpu.needHalt {
+		cpu.dma(address)
+	}
+	cpu.startCycle()
+	value := cpu.Memory.Read(address)
+	cpu.endCycle()
+	return value
+}
+
+func (cpu *CPU) write(address uint16, value byte) {
+	cpu.startCycle()
+	cpu.Memory.Write(address, value)
+	cpu.endCycle()
+}
+
+func (cpu *CPU) startCycle() {
+	cpu.Cycles++
+	if cpu.Clock != nil {
+		cpu.Clock.StartCycle()
+	}
+}
+
+// endCycle finishes the cycle and samples the interrupt lines. The CPU
+// only acts on interrupts between instructions, and it goes by what it saw
+// at the end of the instruction's second to last cycle, which is why an
+// interrupt that arrives on the last cycle waits for one more instruction.
+// See: https://www.nesdev.org/wiki/CPU_interrupts
+func (cpu *CPU) endCycle() {
+	var nmi, irq bool
+	if cpu.Clock != nil {
+		nmi, irq = cpu.Clock.EndCycle()
 	}
 
-	cycles := instruction.Cycles
-	if context.PageCrossed && instruction.AddCycleOnPageCross {
-		cycles += 1
+	// NMI is edge triggered, IRQ is level triggered
+	cpu.prevNeedNMI = cpu.needNMI
+	if nmi && !cpu.nmiLine {
+		cpu.needNMI = true
 	}
-	cpu.AccessCycle = cpu.Cycles + cycles - 1
+	cpu.nmiLine = nmi
 
-	cpu.PC += instruction.Bytes
-	instruction.Exec(cpu, context)
-	cpu.Cycles += cycles
+	cpu.prevRunIRQ = cpu.runIRQ
+	cpu.runIRQ = irq && !cpu.IFlag
+}
+
+// fetch reads the next byte of the instruction stream.
+func (cpu *CPU) fetch() byte {
+	value := cpu.read(cpu.PC)
+	cpu.PC++
+	return value
+}
+
+func (cpu *CPU) fetch16() uint16 {
+	lo := uint16(cpu.fetch())
+	hi := uint16(cpu.fetch())
+	return hi<<8 | lo
 }
 
 // Reset starts the CPU the way the console does at power on: it loads the
 // program counter from the reset vector at $FFFC-$FFFD. The reset sequence
-// takes 7 cycles.
+// takes 7 cycles, which aren't run on the clock.
 // See: https://www.nesdev.org/wiki/CPU_power_up_state
 func (cpu *CPU) Reset() {
-	cpu.PC = cpu.read16(0xFFFC)
+	cpu.PC = uint16(cpu.Memory.Read(0xFFFD))<<8 | uint16(cpu.Memory.Read(0xFFFC))
 	cpu.SP = 0xFD
 	cpu.byteToFlags(0x24)
 	cpu.Cycles = 7
 }
 
-// NMI handles a non-maskable interrupt, which the PPU sends at the start of
-// vblank. It jumps through the vector at $FFFA-$FFFB.
-func (cpu *CPU) NMI() {
-	cpu.interrupt(0xFFFA)
-}
-
-// IRQ handles a maskable interrupt, from the APU or a mapper. It jumps
-// through the vector at $FFFE-$FFFF. The caller checks the I flag, since
-// the IRQ line stays asserted until the interrupt is acknowledged.
-func (cpu *CPU) IRQ() {
-	cpu.interrupt(0xFFFE)
-}
-
-// Like BRK, interrupts push the PC and status flags, but with the B flag
-// clear.
+// interrupt runs the 7 cycle sequence that enters an interrupt handler:
+// like BRK, it pushes the PC and status flags, but with the B flag clear.
+// An NMI (from the PPU at the start of vblank) goes through the vector at
+// $FFFA and an IRQ (from the APU or a mapper) through $FFFE. An NMI that
+// arrives while an IRQ is being entered takes over, and the IRQ is lost.
 // See: https://www.nesdev.org/wiki/CPU_interrupts
-func (cpu *CPU) interrupt(vector uint16) {
+func (cpu *CPU) interrupt() {
+	cpu.read(cpu.PC)
+	cpu.read(cpu.PC)
 	cpu.stackPush16(cpu.PC)
+	vector := cpu.interruptVector(0xFFFE)
 	cpu.stackPush(cpu.flagsToByte()&^0x10 | 0x20)
 	cpu.IFlag = true
-	cpu.PC = cpu.read16(vector)
-	cpu.Cycles += 7
+	cpu.PC = cpu.readVector(vector)
 }
 
-func (cpu *CPU) read16(address uint16) uint16 {
-	lo := uint16(cpu.Memory.Read(address))
-	hi := uint16(cpu.Memory.Read(address + 1))
+// interruptVector returns the vector to use for an IRQ or BRK, unless an
+// NMI has been signaled by the time the PC has been pushed, in which case
+// the NMI takes over.
+func (cpu *CPU) interruptVector(vector uint16) uint16 {
+	if cpu.needNMI {
+		cpu.needNMI = false
+		return 0xFFFA
+	}
+	return vector
+}
+
+func (cpu *CPU) readVector(vector uint16) uint16 {
+	lo := uint16(cpu.read(vector))
+	hi := uint16(cpu.read(vector + 1))
 	return hi<<8 | lo
 }
 
@@ -174,91 +268,106 @@ func (cpu *CPU) stackPop16() uint16 {
 }
 
 func (cpu *CPU) stackPush(value byte) {
-	cpu.Memory.Write(0x100|uint16(cpu.SP), value)
+	cpu.write(0x100|uint16(cpu.SP), value)
 	cpu.SP -= 1
 }
 
 func (cpu *CPU) stackPop() byte {
 	cpu.SP += 1
-	return cpu.Memory.Read(0x100 | uint16(cpu.SP))
+	return cpu.read(0x100 | uint16(cpu.SP))
 }
 
 // modify applies a read-modify-write operation to the instruction's
-// operand, which is either the accumulator or a location in memory.
-func (cpu *CPU) modify(context *InstructionContext, operation func(byte) byte) {
+// operand, which is either the accumulator or a location in memory, and
+// returns the result. The 6502 writes the original value back while it
+// works out the result, which hardware registers can notice.
+func (cpu *CPU) modify(context *InstructionContext, operation func(byte) byte) byte {
 	if context.AddressingMode == Accumulator {
 		cpu.A = operation(cpu.A)
-	} else {
-		cpu.Memory.Write(context.Address, operation(cpu.Memory.Read(context.Address)))
+		return cpu.A
 	}
+	value := cpu.read(context.Address)
+	cpu.write(context.Address, value)
+	result := operation(value)
+	cpu.write(context.Address, result)
+	return result
 }
 
-func context(cpu *CPU, opcode byte) *InstructionContext {
+// address runs the addressing mode's cycles: fetching the instruction's
+// operand bytes, reading any pointers, and the dummy reads the 6502 makes
+// while it adds an index. It leaves the PC on the next instruction.
+func (cpu *CPU) address(instruction Instruction) *InstructionContext {
 	var address uint16
-	var pageCrossed = false
-	var mode = instructionMap[opcode].AddressingMode
+	mode := instruction.AddressingMode
 
 	switch mode {
+	case Implied, Accumulator:
+		// the 6502 reads the byte after the opcode anyway, and ignores it
+		cpu.read(cpu.PC)
 	case Immediate:
-		address = cpu.PC + 1
-	case Accumulator:
+		address = cpu.PC
+		cpu.PC++
 	case ZeroPage:
-		address = uint16(cpu.Memory.Read(cpu.PC+1)) & 0x00FF
-	case ZeroPageX:
-		address = uint16(cpu.Memory.Read(cpu.PC+1)+cpu.X) & 0x00FF
-	case ZeroPageY:
-		address = uint16(cpu.Memory.Read(cpu.PC+1)+cpu.Y) & 0x00FF
+		address = uint16(cpu.fetch())
+	case ZeroPageX, ZeroPageY:
+		base := cpu.fetch()
+		cpu.read(uint16(base)) // while adding the index
+		if mode == ZeroPageX {
+			address = uint16(base + cpu.X)
+		} else {
+			address = uint16(base + cpu.Y)
+		}
 	case Absolute:
-		address = uint16(cpu.Memory.Read(cpu.PC+2))<<8 | uint16(cpu.Memory.Read(cpu.PC+1))
+		address = cpu.fetch16()
 	case AbsoluteX:
-		address = (uint16(cpu.Memory.Read(cpu.PC+2))<<8 | uint16(cpu.Memory.Read(cpu.PC+1))) + uint16(cpu.X)
-		if (address & 0x00FF) < uint16(cpu.X) {
-			pageCrossed = true
-		}
+		address = cpu.indexed(cpu.fetch16(), cpu.X, instruction)
 	case AbsoluteY:
-		address = (uint16(cpu.Memory.Read(cpu.PC+2))<<8 | uint16(cpu.Memory.Read(cpu.PC+1))) + uint16(cpu.Y)
-		if (address & 0x00FF) < uint16(cpu.Y) {
-			pageCrossed = true
-		}
+		address = cpu.indexed(cpu.fetch16(), cpu.Y, instruction)
 	case IndexedIndirect:
-		intermediateAddress := (uint8(cpu.Memory.Read(cpu.PC+1)) + cpu.X)
-		lo := cpu.Memory.Read(uint16(intermediateAddress))
-		hi := cpu.Memory.Read(uint16(intermediateAddress + 1))
-		address = uint16(hi)<<8 | uint16(lo)
+		pointer := cpu.fetch()
+		cpu.read(uint16(pointer)) // while adding X
+		address = cpu.readPointer(pointer + cpu.X)
 	case IndirectIndexed:
-		zeroPageAddress := cpu.Memory.Read(cpu.PC + 1)
-		lo := cpu.Memory.Read(uint16(zeroPageAddress))
-		hi := cpu.Memory.Read(uint16(zeroPageAddress + 1))
-		intermediateAddress := uint16(hi)<<8 | uint16(lo)
-		address = intermediateAddress + uint16(cpu.Y)
-
-		if (address & 0x00FF) < uint16(cpu.Y) {
-			pageCrossed = true
-		}
+		address = cpu.indexed(cpu.readPointer(cpu.fetch()), cpu.Y, instruction)
 	case Relative:
-		address = cpu.PC + 1
+		offset := int8(cpu.fetch())
+		// converting to int8 first keeps the sign when it's widened
+		address = cpu.PC + uint16(offset)
 	case Indirect:
-		// NOTE: This addressing mode implements a hardware bug.
-		// The operand of the instruction is an intermediate address.
-		// This intermediate address contains the low byte of the JMP target address.
-		// The high byte of the JMP target address is stored in the following address
-		// (intermediate address + 1). However If the intermediate address falls on a
-		// memory page boundary (i.e. the first byte is on $xxFF, where xx is any number),
-		// it does not correctly look at the next page when reading the high byte of the
-		// JMP target address. A concrete example: If the instruction has the operand $10FF,
-		// it will read the LSB of the JMP address from $10FF, but will read the MSB of the JMP
-		// address from $1000 instead of $1100.
-		intermediateLo := uint16(cpu.Memory.Read(cpu.PC+2))<<8 | uint16(cpu.Memory.Read(cpu.PC+1))
-		intermediateHi := (intermediateLo & 0xFF00) | ((intermediateLo + 1) & 0x00FF) // this is the bug
-		address = uint16(cpu.Memory.Read(intermediateHi))<<8 | uint16(cpu.Memory.Read(intermediateLo))
-	case Implied:
+		// NOTE: This addressing mode implements a hardware bug. The pointer
+		// holds the low byte of the JMP target address and the next address
+		// holds the high byte, but if the pointer is at the end of a page
+		// ($xxFF), the high byte comes from the start of the same page
+		// instead of the next one: a pointer of $10FF reads the low byte
+		// from $10FF and the high byte from $1000, not $1100.
+		pointer := cpu.fetch16()
+		lo := uint16(cpu.read(pointer))
+		hi := uint16(cpu.read(pointer&0xFF00 | uint16(byte(pointer)+1))) // this is the bug
+		address = hi<<8 | lo
 	}
 
-	return &InstructionContext{
-		PageCrossed:    pageCrossed,
-		Address:        address,
-		AddressingMode: mode,
+	return &InstructionContext{Address: address, AddressingMode: mode}
+}
+
+// indexed adds an index to a base address the way the 6502 does: it adds
+// to the low byte first and reads from that address while it fixes up the
+// high byte. Instructions that only read skip that dummy read when the high
+// byte didn't change, which is why they take an extra cycle only when they
+// cross a page. Writes and read-modify-writes always make it.
+func (cpu *CPU) indexed(base uint16, index byte, instruction Instruction) uint16 {
+	address := base + uint16(index)
+	if address&0xFF00 != base&0xFF00 || !instruction.AddCycleOnPageCross {
+		cpu.read(base&0xFF00 | address&0x00FF)
 	}
+	return address
+}
+
+// readPointer reads a 16 bit pointer from the zero page. The high byte
+// wraps around within the zero page.
+func (cpu *CPU) readPointer(address byte) uint16 {
+	lo := uint16(cpu.read(uint16(address)))
+	hi := uint16(cpu.read(uint16(address + 1)))
+	return hi<<8 | lo
 }
 
 func NewCPU(memory Memory) *CPU {

@@ -26,23 +26,14 @@ type Bus struct {
 	Controller1 Controller
 	Controller2 Controller
 
-	// CPU cycles owed for DMA (OAM DMA and DMC sample fetches), which halts
-	// the CPU while it runs
-	DMACycles uint
-
-	// Called before every PPU and APU register access, so the console can
-	// run them up to the moment of the access
-	CatchUp func()
+	// StartOAMDMA is called when the CPU writes a page number to $4014, to
+	// copy that page to the PPU's sprite memory. The CPU's DMA unit does
+	// the copying.
+	StartOAMDMA func(page byte)
 }
 
 func NewBus(mapper Mapper) *Bus {
-	bus := &Bus{Mapper: mapper, PPU: NewPPU(mapper), APU: NewAPU(), CatchUp: func() {}}
-	// Each DMC sample fetch halts the CPU for about 4 cycles
-	bus.APU.ReadMemory = func(address uint16) byte {
-		bus.DMACycles += 4
-		return bus.Read(address)
-	}
-	return bus
+	return &Bus{Mapper: mapper, PPU: NewPPU(mapper), APU: NewAPU()}
 }
 
 func (bus *Bus) Read(address uint16) byte {
@@ -50,10 +41,8 @@ func (bus *Bus) Read(address uint16) byte {
 	case address < 0x2000:
 		return bus.RAM[address&0x07FF]
 	case address < 0x4000:
-		bus.CatchUp()
 		return bus.PPU.ReadRegister(address)
 	case address == 0x4015:
-		bus.CatchUp()
 		return bus.APU.ReadStatus()
 	case address == 0x4016:
 		// the upper bits are open bus, which is usually $40
@@ -73,32 +62,20 @@ func (bus *Bus) Write(address uint16, value byte) {
 	case address < 0x2000:
 		bus.RAM[address&0x07FF] = value
 	case address < 0x4000:
-		bus.CatchUp()
 		bus.PPU.WriteRegister(address, value)
 	case address == 0x4014:
-		bus.oamDMA(value)
+		if bus.StartOAMDMA != nil {
+			bus.StartOAMDMA(value)
+		}
 	case address == 0x4016:
 		// both controllers share the strobe line
 		bus.Controller1.Write(value)
 		bus.Controller2.Write(value)
 	case address < 0x4018:
-		bus.CatchUp()
 		bus.APU.WriteRegister(address, value)
 	case address < 0x4020:
 		// unused: CPU test mode registers
 	default:
 		bus.Mapper.Write(address, value)
 	}
-}
-
-// oamDMA copies a 256 byte page of CPU memory ($XX00-$XXFF) into the PPU's
-// sprite memory. The CPU is halted for 513 cycles while this happens (514 if
-// it starts on an odd cycle, which we don't track).
-// See: https://www.nesdev.org/wiki/PPU_registers#OAMDMA
-func (bus *Bus) oamDMA(page byte) {
-	start := uint16(page) << 8
-	for i := uint16(0); i < 256; i++ {
-		bus.PPU.WriteOAM(bus.Read(start + i))
-	}
-	bus.DMACycles += 513
 }

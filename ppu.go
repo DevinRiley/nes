@@ -59,8 +59,7 @@ type PPU struct {
 	Frame    uint64 // incremented when a frame finishes rendering
 	oddFrame bool
 
-	nmiLine    bool // vblank && NMI enabled
-	nmiPending bool
+	nmiLine bool // vblank && NMI enabled
 
 	// Each pixel is an index into the NES's 64 color palette
 	FrameBuffer [ScreenWidth * ScreenHeight]byte
@@ -153,22 +152,15 @@ func (p *PPU) WriteOAM(value byte) {
 	p.oamAddr++
 }
 
-// TakeNMI reports whether the PPU has signaled an NMI since it was last
-// called.
-func (p *PPU) TakeNMI() bool {
-	pending := p.nmiPending
-	p.nmiPending = false
-	return pending
+// NMILine reports whether the PPU is asserting the CPU's NMI line, which it
+// does during vblank when NMI is enabled. The CPU triggers an NMI when the
+// line turns on.
+func (p *PPU) NMILine() bool {
+	return p.nmiLine
 }
 
-// The NMI is edge triggered: it fires when vblank and NMI enable are both
-// set, but weren't before. Enabling NMIs during vblank fires one immediately.
 func (p *PPU) updateNMI() {
-	line := p.status&statusVBlank != 0 && p.ctrl&ctrlNMIEnable != 0
-	if line && !p.nmiLine {
-		p.nmiPending = true
-	}
-	p.nmiLine = line
+	p.nmiLine = p.status&statusVBlank != 0 && p.ctrl&ctrlNMIEnable != 0
 }
 
 func (p *PPU) incrementAddress() {

@@ -138,19 +138,21 @@ func TestPPUVBlankNMI(t *testing.T) {
 	p.WriteRegister(0x2000, ctrlNMIEnable)
 
 	stepUntil(p, 241, 1)
-	if p.TakeNMI() {
-		t.Error("NMI fired before vblank")
+	if p.NMILine() {
+		t.Error("NMI line on before vblank")
 	}
 
 	p.Step()
 	if p.status&statusVBlank == 0 || p.Frame != 1 {
 		t.Error("did not start vblank at scanline 241")
 	}
-	if !p.TakeNMI() {
-		t.Error("did not fire NMI at start of vblank")
+	if !p.NMILine() {
+		t.Error("did not signal NMI at start of vblank")
 	}
-	if p.TakeNMI() {
-		t.Error("NMI should only fire once")
+
+	p.ReadRegister(0x2002)
+	if p.NMILine() {
+		t.Error("reading PPUSTATUS clears vblank, which should turn off the NMI line")
 	}
 
 	stepUntil(p, 261, 2)
@@ -159,16 +161,16 @@ func TestPPUVBlankNMI(t *testing.T) {
 	}
 }
 
-func TestPPUEnablingNMIDuringVBlankFiresNMI(t *testing.T) {
+func TestPPUEnablingNMIDuringVBlankSignalsNMI(t *testing.T) {
 	p := newTestPPU(Horizontal)
 	stepUntil(p, 241, 2)
-	if p.TakeNMI() {
-		t.Error("NMI fired while disabled")
+	if p.NMILine() {
+		t.Error("NMI line on while disabled")
 	}
 
 	p.WriteRegister(0x2000, ctrlNMIEnable)
-	if !p.TakeNMI() {
-		t.Error("enabling NMI during vblank should fire an NMI")
+	if !p.NMILine() {
+		t.Error("enabling NMI during vblank should signal an NMI")
 	}
 }
 
@@ -176,8 +178,8 @@ func TestPPUNoNMIWhenDisabled(t *testing.T) {
 	p := newTestPPU(Horizontal)
 	stepUntil(p, 250, 0)
 
-	if p.TakeNMI() {
-		t.Error("NMI fired while disabled")
+	if p.NMILine() {
+		t.Error("NMI line on while disabled")
 	}
 }
 
@@ -238,20 +240,24 @@ func TestPPUSpriteBehindBackground(t *testing.T) {
 	}
 }
 
-func TestBusOAMDMA(t *testing.T) {
-	bus := NewBus(newTestNROM(0x4000))
+func TestOAMDMA(t *testing.T) {
+	console := newTestConsole(t, 0xA9, 0x02, 0x8D, 0x14, 0x40, 0xEA) // LDA #$02, STA $4014, NOP
 	for i := uint16(0); i < 256; i++ {
-		bus.Write(0x0200+i, byte(i))
+		console.Bus.Write(0x0200+i, byte(i))
 	}
-	bus.Write(0x4014, 0x02)
+
+	console.Step()
+	console.Step()
+	start := console.CPU.Cycles
+	console.Step() // DMA halts the CPU on the NOP's first read
 
 	for i := 0; i < 256; i++ {
-		if bus.PPU.oam[i] != byte(i) {
-			t.Fatalf("OAM[%d] = %02X, expected %02X", i, bus.PPU.oam[i], i)
+		if console.PPU.oam[i] != byte(i) {
+			t.Fatalf("OAM[%d] = %02X, expected %02X", i, console.PPU.oam[i], i)
 		}
 	}
-	if bus.DMACycles != 513 {
-		t.Error("DMA should halt the CPU for 513 cycles, got", bus.DMACycles)
+	if cycles := console.CPU.Cycles - start - 2; cycles != 513 && cycles != 514 {
+		t.Error("DMA should halt the CPU for 513 or 514 cycles, got", cycles)
 	}
 }
 
@@ -287,7 +293,9 @@ func TestCPUNMI(t *testing.T) {
 	cpu.CFlag = true
 	cpu.Memory.Write(0xFFFA, 0x00)
 	cpu.Memory.Write(0xFFFB, 0x80)
-	cpu.NMI()
+	cpu.needNMI = true
+	cpu.interrupt()
+	cycles := cpu.Cycles // before the test pops the stack
 
 	if cpu.PC != 0x8000 {
 		t.Errorf("did not jump to NMI vector, got %04X", cpu.PC)
@@ -298,7 +306,7 @@ func TestCPUNMI(t *testing.T) {
 	if pc := cpu.stackPop16(); pc != 0x1234 {
 		t.Errorf("did not push PC, got %04X", pc)
 	}
-	if !cpu.IFlag || cpu.Cycles != 7 {
+	if !cpu.IFlag || cycles != 7 {
 		t.Error("did not set interrupt disable or take 7 cycles")
 	}
 }
@@ -380,6 +388,8 @@ func newTestConsole(t *testing.T, program ...byte) *Console {
 	copy(prg, program)
 	prg[0x3FFC] = 0x00 // reset vector: $8000
 	prg[0x3FFD] = 0x80
+	prg[0x3FFA] = 0x00 // NMI vector: $A000
+	prg[0x3FFB] = 0xA0
 
 	console, err := NewConsole(&ROM{PRGData: prg})
 	if err != nil {
@@ -388,7 +398,7 @@ func newTestConsole(t *testing.T, program ...byte) *Console {
 	return console
 }
 
-func TestConsoleCatchesPPUUpBeforeRegisterRead(t *testing.T) {
+func TestConsoleRegisterReadSeesPPUMidInstruction(t *testing.T) {
 	console := newTestConsole(t, 0xAD, 0x02, 0x20) // LDA $2002
 	// vblank starts when the PPU processes dot 1 of scanline 241
 	console.PPU.Scanline = 241
@@ -396,8 +406,8 @@ func TestConsoleCatchesPPUUpBeforeRegisterRead(t *testing.T) {
 
 	console.Step()
 
-	// LDA absolute reads on its 4th cycle, 9 dots after the instruction
-	// starts, by which point vblank has begun
+	// LDA absolute reads on its 4th cycle, 11 dots after the instruction
+	// starts (2 dots into the cycle), by which point vblank has begun
 	if console.CPU.A&statusVBlank == 0 {
 		t.Errorf("LDA $2002 should see vblank, got %02X", console.CPU.A)
 	}
@@ -408,9 +418,9 @@ func TestConsoleCatchesPPUUpBeforeRegisterRead(t *testing.T) {
 
 func TestConsoleRegisterReadBeforeVBlank(t *testing.T) {
 	console := newTestConsole(t, 0xAD, 0x02, 0x20) // LDA $2002
-	// the read happens 9 dots in, one dot before vblank starts
+	// the read happens 11 dots in, one dot before vblank starts
 	console.PPU.Scanline = 240
-	console.PPU.Dot = 333
+	console.PPU.Dot = 331
 
 	console.Step()
 
@@ -422,12 +432,12 @@ func TestConsoleRegisterReadBeforeVBlank(t *testing.T) {
 	}
 }
 
-func TestConsoleCatchesPPUUpBeforeRegisterWrite(t *testing.T) {
+func TestConsoleNMIBeforeRegisterWriteDisablesIt(t *testing.T) {
 	// LDA #$00, STA $2000: disables NMI on the STA's 4th cycle
 	console := newTestConsole(t, 0xA9, 0x00, 0x8D, 0x00, 0x20)
 	console.Step()
 	console.PPU.WriteRegister(0x2000, ctrlNMIEnable)
-	// put the STA's write 9 dots in, after vblank starts at dot 1
+	// vblank starts during the STA's first cycle
 	console.PPU.Scanline = 241
 	console.PPU.Dot = 0
 
@@ -436,7 +446,26 @@ func TestConsoleCatchesPPUUpBeforeRegisterWrite(t *testing.T) {
 	if console.PPU.ctrl&ctrlNMIEnable != 0 {
 		t.Error("STA $2000 did not disable NMI")
 	}
-	if !console.PPU.TakeNMI() {
-		t.Error("NMI should fire before the write that disables it")
+	if console.CPU.PC != 0xA000 {
+		t.Errorf("NMI should be taken after the STA, PC at %04X", console.CPU.PC)
+	}
+}
+
+func TestConsoleNMIOnLastCycleWaitsAnInstruction(t *testing.T) {
+	// NOP, NOP
+	console := newTestConsole(t, 0xEA, 0xEA)
+	console.PPU.WriteRegister(0x2000, ctrlNMIEnable)
+	// the first NOP's second (last) cycle runs dots 1-3 of scanline 241,
+	// so vblank starts during it
+	console.PPU.Scanline = 240
+	console.PPU.Dot = 339
+
+	console.Step()
+	if console.CPU.PC != 0x8001 {
+		t.Fatalf("NMI on the last cycle should wait for the next instruction, PC at %04X", console.CPU.PC)
+	}
+	console.Step()
+	if console.CPU.PC != 0xA000 {
+		t.Errorf("NMI should be taken after the next instruction, PC at %04X", console.CPU.PC)
 	}
 }

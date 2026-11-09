@@ -259,6 +259,11 @@ func TestDMCPlaysSampleFromMemory(t *testing.T) {
 	a.WriteRegister(0x4012, 0x00) // sample at $C000
 	a.WriteRegister(0x4013, 0x00) // 1 byte
 	a.WriteRegister(0x4015, 0x10)
+	requests := 0
+	a.StartDMA = func(address uint16) {
+		requests++
+		a.FillDMC(bus.Read(address))
+	}
 
 	if a.ReadStatus()&0x10 == 0 {
 		t.Error("status should report DMC bytes remaining")
@@ -268,8 +273,8 @@ func TestDMCPlaysSampleFromMemory(t *testing.T) {
 	if !a.dmc.bufferFull || a.dmc.bytesRemaining != 0 {
 		t.Error("DMC should fetch the sample byte when its buffer is empty")
 	}
-	if bus.DMACycles != 4 {
-		t.Error("DMC fetch should halt the CPU, got", bus.DMACycles)
+	if requests != 1 {
+		t.Error("DMC should fetch its byte with DMA, got requests:", requests)
 	}
 	if !a.IRQ() {
 		t.Error("DMC should raise an IRQ when the sample ends")
@@ -282,7 +287,7 @@ func TestDMCPlaysSampleFromMemory(t *testing.T) {
 }
 
 func TestDMCOutputLevel(t *testing.T) {
-	d := dmc{level: 0x40, shift: 0x01, bitsRemaining: 8, period: 1}
+	d := dmc{level: 0x40, shift: 0x01, bitsRemaining: 8, period: 2}
 
 	d.clockTimer()
 	if d.level != 0x42 {
@@ -329,10 +334,11 @@ func TestCPUIRQ(t *testing.T) {
 	cpu.PC = 0x1234
 	cpu.Memory.Write(0xFFFE, 0x00)
 	cpu.Memory.Write(0xFFFF, 0x90)
-	cpu.IRQ()
+	cpu.interrupt()
+	cycles := cpu.Cycles // before the test pops the stack
 
-	if cpu.PC != 0x9000 || !cpu.IFlag || cpu.Cycles != 7 {
-		t.Errorf("unexpected state after IRQ: PC:%04X I:%v cycles:%d", cpu.PC, cpu.IFlag, cpu.Cycles)
+	if cpu.PC != 0x9000 || !cpu.IFlag || cycles != 7 {
+		t.Errorf("unexpected state after IRQ: PC:%04X I:%v cycles:%d", cpu.PC, cpu.IFlag, cycles)
 	}
 	if flags := cpu.stackPop(); flags&0x10 != 0 {
 		t.Error("IRQ should push flags with B clear")

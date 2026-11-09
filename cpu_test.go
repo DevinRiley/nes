@@ -1603,6 +1603,7 @@ func TestBRK(t *testing.T) {
 	cpu.Memory.Write(0xFFFF, 0x02)
 	cpu.PC = 0x00
 	cpu.Exec()
+	cycles := cpu.Cycles // before the test pops the stack
 
 	if cpu.PC != 0x020A {
 		t.Error("did not correctly update PC, got", cpu.PC)
@@ -1616,8 +1617,8 @@ func TestBRK(t *testing.T) {
 		t.Error("did not set interrupt disable flag")
 	}
 
-	if cpu.Cycles != 7 {
-		t.Error("did not correctly update cycles, got", cpu.Cycles)
+	if cycles != 7 {
+		t.Error("did not correctly update cycles, got", cycles)
 	}
 }
 
@@ -3037,6 +3038,7 @@ func TestJSR(t *testing.T) {
 	cpu.Memory.Write(1, 0x02)
 	cpu.Memory.Write(2, 0x02)
 	cpu.Exec()
+	cycles := cpu.Cycles // before the test pops the stack
 
 	if cpu.PC != 0x0202 {
 		t.Error("did not correctly update PC, got", cpu.PC)
@@ -3047,7 +3049,7 @@ func TestJSR(t *testing.T) {
 		t.Error("did not push the expected return address onto the stack, got:", returnAddress)
 	}
 
-	if cpu.Cycles != 6 {
+	if cycles != 6 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
@@ -3914,6 +3916,7 @@ func TestPHA(t *testing.T) {
 	cpu.A = 0xD3
 	cpu.Memory.Write(0, 0x48)
 	cpu.Exec()
+	cycles := cpu.Cycles // before the test pops the stack
 
 	stack := cpu.stackPop()
 
@@ -3925,7 +3928,7 @@ func TestPHA(t *testing.T) {
 		t.Error("did not correctly update PC, got", cpu.PC)
 	}
 
-	if cpu.Cycles != 3 {
+	if cycles != 3 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
@@ -3942,6 +3945,7 @@ func TestPHP(t *testing.T) {
 	cpu.CFlag = true
 	cpu.Memory.Write(0, 0x08)
 	cpu.Exec()
+	cycles := cpu.Cycles // before the test pops the stack
 
 	stack := cpu.stackPop()
 
@@ -3957,7 +3961,7 @@ func TestPHP(t *testing.T) {
 		t.Error("did not correctly update PC, got", cpu.PC)
 	}
 
-	if cpu.Cycles != 3 {
+	if cycles != 3 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
@@ -3968,7 +3972,9 @@ func TestPLA(t *testing.T) {
 	cpu.ZFlag = true
 	cpu.stackPush(0x07)
 	cpu.Memory.Write(0, 0x68)
+	cpu.Cycles = 0 // pushing in the setup took cycles too
 	cpu.Exec()
+	cycles := cpu.Cycles // before the test pops the stack
 
 	if cpu.A != 0x07 {
 		t.Error("did not correctly push flags onto stack, got: ", cpu.A)
@@ -3978,7 +3984,7 @@ func TestPLA(t *testing.T) {
 		t.Error("did not correctly update PC, got", cpu.PC)
 	}
 
-	if cpu.Cycles != 4 {
+	if cycles != 4 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
@@ -3987,13 +3993,15 @@ func TestPLP(t *testing.T) {
 	cpu := newTestCPU()
 	cpu.stackPush(0xFF)
 	cpu.Memory.Write(0, 0x28)
+	cpu.Cycles = 0 // pushing in the setup took cycles too
 	cpu.Exec()
+	cycles := cpu.Cycles // before the test pops the stack
 
 	if cpu.PC != 0x01 {
 		t.Error("did not correctly update PC, got", cpu.PC)
 	}
 
-	if cpu.Cycles != 4 {
+	if cycles != 4 {
 		t.Error("did not correctly set cycles flag")
 	}
 
@@ -4282,13 +4290,15 @@ func TestRTI(t *testing.T) {
 	cpu.stackPush16(0x1234)
 	cpu.stackPush(0xFF)
 	cpu.Memory.Write(0, 0x40)
+	cpu.Cycles = 0 // pushing in the setup took cycles too
 	cpu.Exec()
+	cycles := cpu.Cycles // before the test pops the stack
 
 	if cpu.PC != 0x1234 {
 		t.Error("did not correctly update PC, got", cpu.PC)
 	}
 
-	if cpu.Cycles != 6 {
+	if cycles != 6 {
 		t.Error("did not correctly set cycles flag")
 	}
 
@@ -4328,13 +4338,15 @@ func TestRTS(t *testing.T) {
 	cpu := newTestCPU()
 	cpu.stackPush(0xFA)
 	cpu.Memory.Write(0, 0x60)
+	cpu.Cycles = 0 // pushing in the setup took cycles too
 	cpu.Exec()
+	cycles := cpu.Cycles // before the test pops the stack
 
 	if cpu.PC != 0xFB {
 		t.Error("did not correctly update PC, got", cpu.PC)
 	}
 
-	if cpu.Cycles != 6 {
+	if cycles != 6 {
 		t.Error("did not correctly set cycles flag")
 	}
 }
@@ -5150,6 +5162,51 @@ func TestExecPanicsOnUnimplementedOpcode(t *testing.T) {
 	}()
 
 	cpu.Exec()
+}
+
+// The CPU counts cycles by its bus accesses, so check every instruction
+// makes as many as the table says, with and without crossing a page.
+func TestInstructionCyclesMatchTable(t *testing.T) {
+	for opcode, instruction := range instructionMap {
+		if instruction.AddressingMode == Relative {
+			continue // branches are tested on their own
+		}
+		for _, pageCross := range []bool{false, true} {
+			cpu := newTestCPU()
+			cpu.PC = 0x0200
+			cpu.X = 0x01
+			cpu.Y = 0x01
+			cpu.Memory.Write(0x0200, opcode)
+			// operand $0310, or $03FF so adding an index crosses a page,
+			// which is also where the zero page pointer at $10 points
+			lo := byte(0x10)
+			if pageCross {
+				lo = 0xFF
+			}
+			cpu.Memory.Write(0x0201, 0x10)
+			if instruction.AddressingMode != IndexedIndirect && instruction.AddressingMode != IndirectIndexed {
+				cpu.Memory.Write(0x0201, lo)
+			}
+			cpu.Memory.Write(0x0202, 0x03)
+			cpu.Memory.Write(0x0010, lo)
+			cpu.Memory.Write(0x0011, 0x03)
+			cpu.Memory.Write(0x0012, lo)
+			cpu.Memory.Write(0x0013, 0x03)
+
+			cpu.Exec()
+
+			indexed := instruction.AddressingMode == AbsoluteX || instruction.AddressingMode == AbsoluteY ||
+				instruction.AddressingMode == IndirectIndexed
+			expected := instruction.Cycles
+			if pageCross && indexed && instruction.AddCycleOnPageCross {
+				expected++
+			}
+			if cpu.Cycles != expected {
+				t.Errorf("$%02X %s (page cross: %v): expected %d cycles, got %d",
+					opcode, instruction.Assembly, pageCross, expected, cpu.Cycles)
+			}
+		}
+	}
 }
 
 func TestInstructionSizesMatchAddressingModes(t *testing.T) {

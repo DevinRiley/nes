@@ -26,8 +26,9 @@ type APU struct {
 	irqInhibit bool
 	frameIRQ   bool
 
-	// Reads CPU memory for the DMC, which fetches its samples over the bus
-	ReadMemory func(address uint16) byte
+	// StartDMA asks the CPU's DMA unit to fetch the sample byte at address
+	// for the DMC, which it passes to FillDMC.
+	StartDMA func(address uint16)
 
 	// Output receives audio samples at SampleRate. Samples are not generated
 	// when Output is nil.
@@ -154,15 +155,23 @@ func (a *APU) Step() {
 	if a.oddCycle {
 		a.pulse1.clockTimer()
 		a.pulse2.clockTimer()
+		a.dmc.clockTimer()
 	}
 	a.triangle.clockTimer()
 	a.noise.clockTimer()
-	a.dmc.clockTimer()
-	a.dmc.fetch(a.ReadMemory)
+	if a.dmc.needsByte() && a.StartDMA != nil {
+		a.dmc.dmaPending = true
+		a.StartDMA(a.dmc.address)
+	}
 
 	if a.Output != nil {
 		a.generateSample()
 	}
+}
+
+// FillDMC receives a sample byte the DMC asked the CPU's DMA unit for.
+func (a *APU) FillDMC(value byte) {
+	a.dmc.fill(value)
 }
 
 // The frame counter clocks envelopes and the triangle's linear counter on
@@ -623,6 +632,7 @@ type dmc struct {
 
 	buffer        byte
 	bufferFull    bool
+	dmaPending    bool // waiting for the CPU's DMA unit to fetch a byte
 	shift         byte
 	bitsRemaining byte
 	silence       bool
@@ -651,14 +661,17 @@ func (d *dmc) restart() {
 	d.bytesRemaining = d.sampleLength
 }
 
-// clockTimer is called every CPU cycle. Each time the timer expires, one
-// bit of the sample moves the output level up or down by 2.
+// clockTimer is called every APU cycle (every other CPU cycle), so the
+// DMC's output, and its DMA requests, always line up with APU cycles. Each
+// time the timer expires, one bit of the sample moves the output level up
+// or down by 2.
 func (d *dmc) clockTimer() {
 	if d.timer > 0 {
 		d.timer--
 		return
 	}
-	d.timer = d.period - 1
+	// the rates are in CPU cycles
+	d.timer = d.period/2 - 1
 
 	if !d.silence {
 		if d.shift&0x01 != 0 {
@@ -684,13 +697,21 @@ func (d *dmc) clockTimer() {
 	}
 }
 
-// fetch reads the next sample byte from memory when the buffer is empty.
-func (d *dmc) fetch(read func(uint16) byte) {
-	if d.bufferFull || d.bytesRemaining == 0 {
+// needsByte reports whether the sample buffer needs the next byte of the
+// sample.
+func (d *dmc) needsByte() bool {
+	return !d.bufferFull && d.bytesRemaining > 0 && !d.dmaPending
+}
+
+// fill puts the next byte of the sample, fetched by DMA, in the buffer.
+func (d *dmc) fill(value byte) {
+	d.dmaPending = false
+	if d.bytesRemaining == 0 {
+		// the channel was stopped while the byte was being fetched
 		return
 	}
 
-	d.buffer = read(d.address)
+	d.buffer = value
 	d.bufferFull = true
 	if d.address == 0xFFFF {
 		d.address = 0x8000
