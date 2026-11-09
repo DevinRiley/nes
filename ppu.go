@@ -222,6 +222,10 @@ func (p *PPU) nametableIndex(address uint16) uint16 {
 		table = table / 2
 	case Vertical:
 		table = table % 2
+	case SingleScreenLower:
+		table = 0
+	case SingleScreenUpper:
+		table = 1
 	}
 
 	return table*0x0400 + offset

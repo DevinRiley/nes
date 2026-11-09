@@ -14,8 +14,10 @@ import (
 type Mirroring int
 
 const (
-	Horizontal Mirroring = iota // $2000 = $2400 and $2800 = $2C00
-	Vertical                    // $2000 = $2800 and $2400 = $2C00
+	Horizontal        Mirroring = iota // $2000 = $2400 and $2800 = $2C00
+	Vertical                           // $2000 = $2800 and $2400 = $2C00
+	SingleScreenLower                  // all four are the first nametable
+	SingleScreenUpper                  // all four are the second nametable
 )
 
 type TVSystem int

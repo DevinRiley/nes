@@ -96,7 +96,7 @@ func TestNROMRejectsBadPRGSize(t *testing.T) {
 }
 
 func TestNewMapperRejectsUnsupportedMapper(t *testing.T) {
-	if _, err := NewMapper(&ROM{Mapper: 1, PRGData: make([]byte, 0x4000)}); err == nil {
+	if _, err := NewMapper(&ROM{Mapper: 5, PRGData: make([]byte, 0x4000)}); err == nil {
 		t.Error("expected error for unsupported mapper")
 	}
 }
