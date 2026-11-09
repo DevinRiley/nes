@@ -26,6 +26,8 @@ type Bus struct {
 	Controller1 Controller
 	Controller2 Controller
 
+	openBus byte // the last value read or written
+
 	// StartOAMDMA is called when the CPU writes a page number to $4014, to
 	// copy that page to the PPU's sprite memory. The CPU's DMA unit does
 	// the copying.
@@ -36,28 +38,36 @@ func NewBus(mapper Mapper) *Bus {
 	return &Bus{Mapper: mapper, PPU: NewPPU(mapper), APU: NewAPU()}
 }
 
+// Read returns what's on the data bus after a read. Addresses that nothing
+// responds to leave the bus holding the last value read or written, which
+// is called open bus.
+// See: https://www.nesdev.org/wiki/Open_bus_behavior
 func (bus *Bus) Read(address uint16) byte {
 	switch {
 	case address < 0x2000:
-		return bus.RAM[address&0x07FF]
+		bus.openBus = bus.RAM[address&0x07FF]
 	case address < 0x4000:
-		return bus.PPU.ReadRegister(address)
+		bus.openBus = bus.PPU.ReadRegister(address)
 	case address == 0x4015:
-		return bus.APU.ReadStatus()
+		// $4015 is inside the CPU, so reading it doesn't change the bus,
+		// and bit 5 isn't driven
+		return bus.APU.ReadStatus() | bus.openBus&0x20
 	case address == 0x4016:
-		// the upper bits are open bus, which is usually $40
-		return 0x40 | bus.Controller1.Read()
+		// the controllers only drive the low bits
+		bus.openBus = bus.openBus&0xE0 | bus.Controller1.Read()
 	case address == 0x4017:
-		return 0x40 | bus.Controller2.Read()
-	case address < 0x4020:
-		// the other APU registers are write only
-		return 0
+		bus.openBus = bus.openBus&0xE0 | bus.Controller2.Read()
+	case address < 0x6000:
+		// the write only APU registers, and unused cartridge space
 	default:
-		return bus.Mapper.Read(address)
+		bus.openBus = bus.Mapper.Read(address)
 	}
+	return bus.openBus
 }
 
 func (bus *Bus) Write(address uint16, value byte) {
+	bus.openBus = value
+
 	switch {
 	case address < 0x2000:
 		bus.RAM[address&0x07FF] = value

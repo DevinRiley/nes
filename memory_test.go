@@ -100,3 +100,23 @@ func TestNewMapperRejectsUnsupportedMapper(t *testing.T) {
 		t.Error("expected error for unsupported mapper")
 	}
 }
+
+func TestBusOpenBus(t *testing.T) {
+	bus := NewBus(newTestNROM(0x4000))
+	bus.Write(0x0010, 0x5A)
+	bus.Read(0x0010)
+
+	// nothing responds at these addresses, so the last value stays on the bus
+	for _, address := range []uint16{0x4000, 0x4018, 0x5000} {
+		if value := bus.Read(address); value != 0x5A {
+			t.Errorf("$%04X should read open bus $5A, got %02X", address, value)
+		}
+	}
+
+	// the controllers only drive the low bits
+	bus.Write(0x4016, 0)
+	bus.Read(0x0010)
+	if value := bus.Read(0x4016); value&0xE0 != 0x5A&0xE0 {
+		t.Errorf("controller reads should keep the upper bits of open bus, got %02X", value)
+	}
+}
