@@ -43,6 +43,8 @@ type CPU struct {
 	dmcAddress    uint16
 	// FillDMC receives the sample byte a DMC DMA read
 	FillDMC func(value byte)
+
+	context InstructionContext // the current instruction's operand
 }
 
 // Clock is the rest of the console, which runs in lockstep with the CPU.
@@ -346,7 +348,9 @@ func (cpu *CPU) address(instruction Instruction) *InstructionContext {
 		address = hi<<8 | lo
 	}
 
-	return &InstructionContext{Address: address, AddressingMode: mode}
+	// reusing one context saves allocating one for every instruction
+	cpu.context = InstructionContext{Address: address, AddressingMode: mode}
+	return &cpu.context
 }
 
 // indexed adds an index to a base address the way the 6502 does: it adds
