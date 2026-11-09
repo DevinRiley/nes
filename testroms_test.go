@@ -18,8 +18,6 @@ const testROMDir = "testroms"
 
 // The test ROMs that pass. Ones that don't yet:
 //
-//   - ppu_open_bus, ppu_read_buffer, cpu_dummy_writes_ppumem, oam_stress:
-//     the PPU's open bus, and sprite attribute bits that don't exist
 //   - sprdma_and_dmc_dma: when OAM and DMC DMA overlap
 //   - dmc_dma_during_read4 (which reports on screen): DMC DMA landing on
 //     $2007 and $4016 reads is a cycle off
@@ -39,6 +37,7 @@ var passingTestROMs = []string{
 	"apu_test/rom_singles/7-dmc_basics.nes",
 	"apu_test/rom_singles/8-dmc_rates.nes",
 	"cpu_dummy_writes/cpu_dummy_writes_oam.nes",
+	"cpu_dummy_writes/cpu_dummy_writes_ppumem.nes",
 	"cpu_exec_space/test_cpu_exec_space_apu.nes",
 	"cpu_exec_space/test_cpu_exec_space_ppuio.nes",
 	"cpu_interrupts_v2/rom_singles/1-cli_latency.nes",
@@ -69,6 +68,9 @@ var passingTestROMs = []string{
 	"instr_timing/rom_singles/1-instr_timing.nes",
 	"instr_timing/rom_singles/2-branch_timing.nes",
 	"oam_read/oam_read.nes",
+	"oam_stress/oam_stress.nes",
+	"ppu_open_bus/ppu_open_bus.nes",
+	"ppu_read_buffer/test_ppu_read_buffer.nes",
 	"ppu_vbl_nmi/rom_singles/01-vbl_basics.nes",
 	"ppu_vbl_nmi/rom_singles/02-vbl_set_time.nes",
 	"ppu_vbl_nmi/rom_singles/03-vbl_clear_time.nes",

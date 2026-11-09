@@ -252,8 +252,12 @@ func TestOAMDMA(t *testing.T) {
 	console.Step() // DMA halts the CPU on the NOP's first read
 
 	for i := 0; i < 256; i++ {
-		if console.PPU.oam[i] != byte(i) {
-			t.Fatalf("OAM[%d] = %02X, expected %02X", i, console.PPU.oam[i], i)
+		expected := byte(i)
+		if i%4 == 2 {
+			expected &= 0xE3 // sprite attributes don't have bits 2-4
+		}
+		if console.PPU.oam[i] != expected {
+			t.Fatalf("OAM[%d] = %02X, expected %02X", i, console.PPU.oam[i], expected)
 		}
 	}
 	if cycles := console.CPU.Cycles - start - 2; cycles != 513 && cycles != 514 {

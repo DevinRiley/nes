@@ -49,7 +49,12 @@ type PPU struct {
 	w bool   // write toggle shared by $2005 and $2006
 
 	readBuffer byte // $2007 reads are delayed by one read
-	openBus    byte // last value written to any register
+
+	// The open bus latch holds the last value on the PPU's data bus, and
+	// when each bit was last refreshed with a 1, in dots
+	openBus          byte
+	openBusRefreshed [8]uint64
+	dots             uint64
 
 	nametables [0x800]byte
 	palette    [32]byte
@@ -103,37 +108,66 @@ func (p *PPU) ReadRegister(address uint16) byte {
 			p.suppressVBlank = true
 		}
 		// The low 5 bits are open bus. Reading clears vblank and the write toggle
-		value := p.status&0xE0 | p.openBus&0x1F
+		value := p.refreshOpenBus(p.status, 0xE0)
 		p.status &^= statusVBlank
 		p.w = false
 		p.updateNMI()
 		return value
 	case 4: // OAMDATA
-		return p.oam[p.oamAddr]
+		return p.refreshOpenBus(p.oam[p.oamAddr], 0xFF)
 	case 7: // PPUDATA
 		address := p.v & 0x3FFF
 		var value byte
 		if address >= 0x3F00 {
 			// Palette reads are not buffered, but the buffer is filled with
-			// the nametable byte "underneath" the palette
-			value = p.read(address)
+			// the nametable byte "underneath" the palette. Palette entries
+			// are 6 bits, and the top 2 are open bus.
+			value = p.refreshOpenBus(p.read(address), 0x3F)
 			p.readBuffer = p.read(address - 0x1000)
 		} else {
-			value = p.readBuffer
+			value = p.refreshOpenBus(p.readBuffer, 0xFF)
 			p.readBuffer = p.read(address)
 		}
 		p.incrementAddress()
 		return value
 	default:
 		// The other registers are write only
-		return p.openBus
+		return p.decayedOpenBus()
 	}
+}
+
+// openBusDecayDots is how long a bit of the open bus latch holds a 1
+// without being refreshed: about 600 milliseconds.
+const openBusDecayDots = 3200000
+
+// refreshOpenBus puts the bits of value in mask on the PPU's data bus and
+// returns them, with the other bits from the open bus latch.
+func (p *PPU) refreshOpenBus(value, mask byte) byte {
+	p.openBus = p.decayedOpenBus()&^mask | value&mask
+	for bit := 0; bit < 8; bit++ {
+		if mask&value&(1<<bit) != 0 {
+			p.openBusRefreshed[bit] = p.dots
+		}
+	}
+	return p.openBus
+}
+
+// decayedOpenBus returns the open bus latch, the last value on the PPU's
+// data bus. Each bit decays to 0 if it isn't refreshed with a 1.
+// See: https://www.nesdev.org/wiki/Open_bus_behavior#PPU_open_bus
+func (p *PPU) decayedOpenBus() byte {
+	for bit := 0; bit < 8; bit++ {
+		if p.dots-p.openBusRefreshed[bit] > openBusDecayDots {
+			p.openBus &^= 1 << bit
+		}
+	}
+	return p.openBus
 }
 
 // WriteRegister writes one of the registers at $2000-$2007, which are
 // mirrored every 8 bytes up to $3FFF.
 func (p *PPU) WriteRegister(address uint16, value byte) {
-	p.openBus = value
+	p.refreshOpenBus(value, 0xFF)
 
 	switch address & 0x0007 {
 	case 0: // PPUCTRL
@@ -176,6 +210,10 @@ func (p *PPU) WriteRegister(address uint16, value byte) {
 // WriteOAM writes to sprite memory at OAMADDR and increments it, which is
 // what both $2004 and OAM DMA do.
 func (p *PPU) WriteOAM(value byte) {
+	// bits 2-4 of a sprite's attributes don't exist, and read back as 0
+	if p.oamAddr&0x03 == 2 {
+		value &= 0xE3
+	}
 	p.oam[p.oamAddr] = value
 	p.oamAddr++
 }
@@ -293,6 +331,7 @@ func (p *PPU) Step() {
 		p.updateNMI()
 	}
 
+	p.dots++
 	p.Dot++
 	// With rendering enabled, odd frames are one dot shorter: the pre-render
 	// line goes straight from dot 338 to dot 340
