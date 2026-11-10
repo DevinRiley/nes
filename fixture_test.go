@@ -1,4 +1,4 @@
-package main
+package nes
 
 import (
 	"bufio"
@@ -96,4 +96,22 @@ func TestFixtureRom(t *testing.T) {
 	if code := cpu.Memory.Read(0x03); code != 0 {
 		t.Errorf("nestest reported unofficial opcode failure $%02X", code)
 	}
+}
+
+func loadTestRom() *CPU {
+	rom, err := LoadROM("nestest.nes")
+	if err != nil {
+		panic(fmt.Sprintf("Error loading rom: %v", err))
+	}
+
+	mapper, err := NewMapper(rom)
+	if err != nil {
+		panic(err)
+	}
+
+	cpu := NewCPU(NewBus(mapper))
+	cpu.PC = 0xC000
+	cpu.byteToFlags(0x24)
+
+	return cpu
 }

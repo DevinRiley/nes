@@ -1,4 +1,4 @@
-package main
+package nes
 
 // Button bits, in the order the controller reports them
 const (

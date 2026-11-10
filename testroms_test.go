@@ -1,4 +1,4 @@
-package main
+package nes
 
 import (
 	"os"
@@ -157,7 +157,7 @@ func TestROMs(t *testing.T) {
 // leaves in the first nametable. These ROMs use ASCII codes as tile
 // numbers.
 func runScreenTestROM(t *testing.T, path string) string {
-	rom, err := loadRom(path)
+	rom, err := LoadROM(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func runScreenTestROM(t *testing.T, path string) string {
 // runTestROM runs a ROM until it reports a result, and returns its message
 // if it failed.
 func runTestROM(t *testing.T, path string) string {
-	rom, err := loadRom(path)
+	rom, err := LoadROM(path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package main
+package nes
 
 // Memory is anything the CPU can read from and write to. The CPU only ever
 // talks to memory through this interface, which lets the NES bus implement

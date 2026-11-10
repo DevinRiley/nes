@@ -1,4 +1,4 @@
-package main
+package nes
 
 import (
 	"strings"
@@ -340,7 +340,7 @@ func screenText(p *PPU, row int) string {
 // TestNestestMenu runs nestest the way a person would: boot it, press Start
 // on "Run all tests", and check that every test reports OK on screen.
 func TestNestestMenu(t *testing.T) {
-	rom, err := loadRom("nestest.nes")
+	rom, err := LoadROM("nestest.nes")
 	if err != nil {
 		t.Fatal(err)
 	}

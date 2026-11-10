@@ -1,4 +1,4 @@
-package main
+package nes
 
 import (
 	"bytes"
@@ -246,7 +246,7 @@ func TestParseRom(t *testing.T) {
 	// data follows it
 	romData = append(romData, make([]byte, 512+0x0F*16384+0x0A*8192)...)
 
-	rom, err := parseRom(bytes.NewBuffer(romData))
+	rom, err := ParseROM(bytes.NewBuffer(romData))
 	if err != nil {
 		t.Fatal("Failed to parse ROM!", err)
 	}
@@ -304,7 +304,7 @@ func TestParseRomReturnsErrorOnTruncatedFile(t *testing.T) {
 	header := []byte{'N', 'E', 'S', 0x1A, 0x01, 0x00, 0x00, 0x00, 0, 0, 0, 0, 0, 0, 0, 0}
 
 	// header promises 16KB of PRG data but none follows
-	rom, err := parseRom(bytes.NewBuffer(header))
+	rom, err := ParseROM(bytes.NewBuffer(header))
 	if err == nil {
 		t.Error("expected error for truncated PRG data")
 	}

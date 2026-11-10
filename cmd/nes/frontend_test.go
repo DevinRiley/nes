@@ -1,6 +1,19 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/DevinRiley/nes"
+)
+
+// newTestConsole returns a console running a ROM of zeros.
+func newTestConsole(t *testing.T) *nes.Console {
+	console, err := nes.NewConsole(&nes.ROM{PRGData: make([]byte, 0x4000)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return console
+}
 
 func TestGameCropsOverscan(t *testing.T) {
 	game := newGame(newTestConsole(t), false)
@@ -9,9 +22,9 @@ func TestGameCropsOverscan(t *testing.T) {
 	}
 
 	// the first line drawn is line 8
-	game.console.PPU.FrameBuffer[8*ScreenWidth] = 0x30 // white
+	game.console.FrameBuffer()[8*nes.ScreenWidth] = 0x30 // white
 	game.updatePixels()
-	if game.pixels[0] != nesPalette[0x30][0] {
+	if game.pixels[0] != nes.Palette[0x30][0] {
 		t.Error("expected line 8 at the top of the window")
 	}
 }

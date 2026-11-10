@@ -1,4 +1,4 @@
-package main
+package nes
 
 // Console wires the CPU, PPU, APU, and cartridge together and keeps their
 // clocks in step: the PPU runs 3 dots and the APU 1 cycle for every CPU
@@ -54,6 +54,30 @@ func (c *Console) EndCycle() (nmi, irq bool) {
 		irq = true
 	}
 	return c.PPU.NMILine(), irq
+}
+
+// SetButtons sets the buttons held on controller 1 or 2, as a combination
+// of the Button constants.
+func (c *Console) SetButtons(controller int, buttons byte) {
+	if controller == 2 {
+		c.Bus.Controller2.Buttons = buttons
+	} else {
+		c.Bus.Controller1.Buttons = buttons
+	}
+}
+
+// FrameBuffer returns the picture the PPU is drawing: one byte per pixel,
+// a row at a time, each an index into Palette. It holds a whole frame
+// right after StepFrame.
+func (c *Console) FrameBuffer() *[ScreenWidth * ScreenHeight]byte {
+	return &c.PPU.FrameBuffer
+}
+
+// SetAudioOutput sends the console's audio to output, as samples between
+// -1 and 1 at sampleRate.
+func (c *Console) SetAudioOutput(sampleRate float64, output func(sample float32)) {
+	c.APU.Output = output
+	c.APU.SetSampleRate(sampleRate)
 }
 
 // Step runs one CPU instruction, and an interrupt if one is pending.

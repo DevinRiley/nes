@@ -1,4 +1,4 @@
-package main
+package nes
 
 // The 2A03 has two DMA units that take over the bus from the CPU:
 //

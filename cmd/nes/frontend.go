@@ -5,25 +5,13 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/audio"
+
+	"github.com/DevinRiley/nes"
 )
 
 // The most frames to run in one update when catching up after a stall.
 // More would catch up faster, but play noticeably fast-forwarded.
 const maxFramesPerUpdate = 2
-
-// The NES generates its colors as an NTSC signal rather than RGB, so there
-// is no single "correct" palette. This is a commonly used approximation.
-// See: https://www.nesdev.org/wiki/PPU_palettes
-var nesPalette = [64][3]byte{
-	{84, 84, 84}, {0, 30, 116}, {8, 16, 144}, {48, 0, 136}, {68, 0, 100}, {92, 0, 48}, {84, 4, 0}, {60, 24, 0},
-	{32, 42, 0}, {8, 58, 0}, {0, 64, 0}, {0, 60, 0}, {0, 50, 60}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0},
-	{152, 150, 152}, {8, 76, 196}, {48, 50, 236}, {92, 30, 228}, {136, 20, 176}, {160, 20, 100}, {152, 34, 32}, {120, 60, 0},
-	{84, 90, 0}, {40, 114, 0}, {8, 124, 0}, {0, 118, 40}, {0, 102, 120}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0},
-	{236, 238, 236}, {76, 154, 236}, {120, 124, 236}, {176, 98, 236}, {228, 84, 236}, {236, 88, 180}, {236, 106, 100}, {212, 136, 32},
-	{160, 170, 0}, {116, 196, 0}, {76, 208, 32}, {56, 204, 108}, {56, 180, 204}, {60, 60, 60}, {0, 0, 0}, {0, 0, 0},
-	{236, 238, 236}, {168, 204, 236}, {188, 188, 236}, {212, 178, 236}, {236, 174, 236}, {236, 174, 212}, {236, 180, 176}, {228, 196, 144},
-	{204, 210, 120}, {180, 222, 120}, {168, 226, 144}, {152, 226, 180}, {160, 214, 228}, {160, 162, 160}, {0, 0, 0}, {0, 0, 0},
-}
 
 // TVs hid the top and bottom of the picture (overscan), so games treat
 // those lines as scratch space, often with graphics glitches in them. By
@@ -32,19 +20,19 @@ const overscanLines = 8
 
 // Keyboard controls for controller 1
 var keyBindings = map[ebiten.Key]byte{
-	ebiten.KeyX:          ButtonA,
-	ebiten.KeyZ:          ButtonB,
-	ebiten.KeyShiftRight: ButtonSelect,
-	ebiten.KeyEnter:      ButtonStart,
-	ebiten.KeyArrowUp:    ButtonUp,
-	ebiten.KeyArrowDown:  ButtonDown,
-	ebiten.KeyArrowLeft:  ButtonLeft,
-	ebiten.KeyArrowRight: ButtonRight,
+	ebiten.KeyX:          nes.ButtonA,
+	ebiten.KeyZ:          nes.ButtonB,
+	ebiten.KeyShiftRight: nes.ButtonSelect,
+	ebiten.KeyEnter:      nes.ButtonStart,
+	ebiten.KeyArrowUp:    nes.ButtonUp,
+	ebiten.KeyArrowDown:  nes.ButtonDown,
+	ebiten.KeyArrowLeft:  nes.ButtonLeft,
+	ebiten.KeyArrowRight: nes.ButtonRight,
 }
 
 // Game runs the console in an Ebitengine window.
 type Game struct {
-	console *Console
+	console *nes.Console
 	audio   *audioStream
 	pixels  []byte
 
@@ -64,7 +52,7 @@ func (g *Game) Update() error {
 			buttons |= button
 		}
 	}
-	g.console.Bus.Controller1.Buttons = buttons
+	g.console.SetButtons(1, buttons)
 
 	g.runFrames()
 	return nil
@@ -90,10 +78,10 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 // updatePixels converts the visible lines of the frame to RGBA.
 func (g *Game) updatePixels() {
-	start := g.firstLine * ScreenWidth
-	visible := g.console.PPU.FrameBuffer[start : start+g.lines*ScreenWidth]
+	start := g.firstLine * nes.ScreenWidth
+	visible := g.console.FrameBuffer()[start : start+g.lines*nes.ScreenWidth]
 	for i, color := range visible {
-		rgb := nesPalette[color&0x3F]
+		rgb := nes.Palette[color&0x3F]
 		g.pixels[i*4+0] = rgb[0]
 		g.pixels[i*4+1] = rgb[1]
 		g.pixels[i*4+2] = rgb[2]
@@ -102,31 +90,30 @@ func (g *Game) updatePixels() {
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
-	return ScreenWidth, g.lines
+	return nes.ScreenWidth, g.lines
 }
 
 // newGame returns a game showing the lines a TV would, or all 240 lines
 // with overscan.
-func newGame(console *Console, overscan bool) *Game {
+func newGame(console *nes.Console, overscan bool) *Game {
 	stream := &audioStream{}
-	console.APU.Output = stream.Push
-	console.APU.SetSampleRate(audioSampleRate)
+	console.SetAudioOutput(audioSampleRate, stream.Push)
 
 	game := &Game{
 		console:   console,
 		audio:     stream,
 		firstLine: overscanLines,
-		lines:     ScreenHeight - 2*overscanLines,
+		lines:     nes.ScreenHeight - 2*overscanLines,
 	}
 	if overscan {
 		game.firstLine = 0
-		game.lines = ScreenHeight
+		game.lines = nes.ScreenHeight
 	}
-	game.pixels = make([]byte, ScreenWidth*game.lines*4)
+	game.pixels = make([]byte, nes.ScreenWidth*game.lines*4)
 	return game
 }
 
-func runWindow(console *Console, title string, overscan bool) error {
+func runWindow(console *nes.Console, title string, overscan bool) error {
 	game := newGame(console, overscan)
 
 	player, err := audio.NewContext(audioSampleRate).NewPlayer(game.audio)
@@ -139,6 +126,6 @@ func runWindow(console *Console, title string, overscan bool) error {
 	player.Play()
 
 	ebiten.SetWindowTitle(title)
-	ebiten.SetWindowSize(ScreenWidth*3, game.lines*3)
+	ebiten.SetWindowSize(nes.ScreenWidth*3, game.lines*3)
 	return ebiten.RunGame(game)
 }

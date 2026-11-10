@@ -1,12 +1,10 @@
-package main
+package nes
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 )
 
 // Mirroring is how the PPU's 2KB of nametable RAM is mapped onto its four
@@ -141,7 +139,10 @@ func parseMapper(flags []byte) uint8 {
 	return (upper << 4) | lower
 }
 
-func parseRom(file io.Reader) (*ROM, error) {
+// ParseROM reads a ROM in the iNES format: a 16 byte header, then the PRG
+// and CHR data.
+// See: https://www.nesdev.org/wiki/INES
+func ParseROM(file io.Reader) (*ROM, error) {
 	var rom ROM
 
 	header := make([]byte, 16)
@@ -187,65 +188,13 @@ func parseRom(file io.Reader) (*ROM, error) {
 	return &rom, nil
 }
 
-func loadRom(path string) (*ROM, error) {
+// LoadROM reads an iNES ROM file.
+func LoadROM(path string) (*ROM, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
 
-	return parseRom(file)
-}
-
-func printRom(rom *ROM) {
-	fmt.Printf("%+v\n", rom)
-}
-
-func loadTestRom() *CPU {
-	rom, err := loadRom("nestest.nes")
-	if err != nil {
-		panic(fmt.Sprintf("Error loading rom: %v", err))
-	}
-
-	mapper, err := NewMapper(rom)
-	if err != nil {
-		panic(err)
-	}
-
-	cpu := NewCPU(NewBus(mapper))
-	cpu.PC = 0xC000
-	cpu.byteToFlags(0x24)
-
-	return cpu
-}
-
-func main() {
-	overscan := flag.Bool("overscan", false, "show all 240 lines, including the top and bottom 8 that TVs hid")
-	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: nes [-overscan] <rom.nes>")
-		flag.PrintDefaults()
-	}
-	flag.Parse()
-	if flag.NArg() != 1 {
-		flag.Usage()
-		os.Exit(2)
-	}
-	path := flag.Arg(0)
-
-	rom, err := loadRom(path)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "error loading rom:", err)
-		os.Exit(1)
-	}
-
-	console, err := NewConsole(rom)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-
-	if err := runWindow(console, filepath.Base(path), *overscan); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	return ParseROM(file)
 }

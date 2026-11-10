@@ -1,4 +1,4 @@
-package main
+package nes
 
 import (
 	"fmt"
@@ -31,7 +31,7 @@ func expectCHR(t *testing.T, m Mapper, address uint16, bank byte) {
 
 func TestNewMapperSelectsMapper(t *testing.T) {
 	rom := &ROM{PRGData: make([]byte, 0x8000)}
-	for number, expected := range map[uint8]string{0: "*main.NROM", 1: "*main.MMC1", 2: "*main.UxROM", 3: "*main.CNROM", 4: "*main.MMC3", 7: "*main.AxROM"} {
+	for number, expected := range map[uint8]string{0: "*nes.NROM", 1: "*nes.MMC1", 2: "*nes.UxROM", 3: "*nes.CNROM", 4: "*nes.MMC3", 7: "*nes.AxROM"} {
 		rom.Mapper = number
 		mapper, err := NewMapper(rom)
 		if err != nil {
