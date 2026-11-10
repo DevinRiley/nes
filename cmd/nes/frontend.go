@@ -1,10 +1,15 @@
 package main
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/audio"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/DevinRiley/nes"
 )
@@ -39,6 +44,9 @@ type Game struct {
 	// The scanlines to draw
 	firstLine int
 	lines     int
+
+	// where F5 saves the console's state, and F9 loads it from
+	statePath string
 }
 
 func (g *Game) Update() error {
@@ -53,6 +61,21 @@ func (g *Game) Update() error {
 		}
 	}
 	g.console.SetButtons(1, buttons)
+
+	if inpututil.IsKeyJustPressed(ebiten.KeyF5) {
+		if err := saveStateFile(g.console, g.statePath); err != nil {
+			fmt.Fprintln(os.Stderr, "saving state:", err)
+		} else {
+			fmt.Fprintln(os.Stderr, "saved state to", g.statePath)
+		}
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyF9) {
+		if err := loadStateFile(g.console, g.statePath); err != nil {
+			fmt.Fprintln(os.Stderr, "loading state:", err)
+		} else {
+			fmt.Fprintln(os.Stderr, "loaded state from", g.statePath)
+		}
+	}
 
 	g.runFrames()
 	return nil
@@ -113,8 +136,11 @@ func newGame(console *nes.Console, overscan bool) *Game {
 	return game
 }
 
-func runWindow(console *nes.Console, title string, overscan bool) error {
+// runWindow plays the console in a window, titled after the ROM. Its state
+// is saved next to the ROM, with the extension .state.
+func runWindow(console *nes.Console, romPath string, overscan bool) error {
 	game := newGame(console, overscan)
+	game.statePath = strings.TrimSuffix(romPath, filepath.Ext(romPath)) + ".state"
 
 	player, err := audio.NewContext(audioSampleRate).NewPlayer(game.audio)
 	if err != nil {
@@ -125,7 +151,7 @@ func runWindow(console *nes.Console, title string, overscan bool) error {
 	player.SetBufferSize(50 * time.Millisecond)
 	player.Play()
 
-	ebiten.SetWindowTitle(title)
+	ebiten.SetWindowTitle(filepath.Base(romPath))
 	ebiten.SetWindowSize(nes.ScreenWidth*3, game.lines*3)
 	return ebiten.RunGame(game)
 }

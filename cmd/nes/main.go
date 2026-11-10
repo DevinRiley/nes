@@ -5,11 +5,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/DevinRiley/nes"
 )
 
+// Keys: arrows, X (A), Z (B), Enter (start), right Shift (select), F5 to
+// save the game's state and F9 to load it, and Escape to quit.
 func main() {
 	overscan := flag.Bool("overscan", false, "show all 240 lines, including the top and bottom 8 that TVs hid")
 	flag.Usage = func() {
@@ -35,7 +36,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := runWindow(console, filepath.Base(path), *overscan); err != nil {
+	if err := runWindow(console, path, *overscan); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
