@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-type cpuState struct {
+type logState struct {
 	PC     uint16
 	A      uint8
 	X      uint8
@@ -19,7 +19,7 @@ type cpuState struct {
 	Cycles uint
 }
 
-func (s cpuState) String() string {
+func (s logState) String() string {
 	return fmt.Sprintf("PC:%04X A:%02X X:%02X Y:%02X P:%02X SP:%02X CYC:%d",
 		s.PC, s.A, s.X, s.Y, s.P, s.SP, s.Cycles)
 }
@@ -34,13 +34,13 @@ func parseHex(t *testing.T, line string, field string, bits int) uint64 {
 
 // parseLogLine reads the CPU state from a line of nestest.log, e.g.
 // C000  4C F5 C5  JMP $C5F5                       A:00 X:00 Y:00 P:24 SP:FD PPU:  0,  0 CYC:7
-func parseLogLine(t *testing.T, line string) cpuState {
+func parseLogLine(t *testing.T, line string) logState {
 	cycles, err := strconv.ParseUint(strings.TrimSpace(line[strings.Index(line, "CYC:")+4:]), 10, 64)
 	if err != nil {
 		t.Fatalf("could not parse cycles in log line: %s", line)
 	}
 
-	return cpuState{
+	return logState{
 		PC:     uint16(parseHex(t, line, line[0:4], 16)),
 		A:      uint8(parseHex(t, line, line[50:52], 8)),
 		X:      uint8(parseHex(t, line, line[55:57], 8)),
@@ -66,7 +66,7 @@ func TestFixtureRom(t *testing.T) {
 	for lineNumber := 1; scanner.Scan(); lineNumber++ {
 		line := scanner.Text()
 		expected := parseLogLine(t, line)
-		actual := cpuState{
+		actual := logState{
 			PC:     cpu.PC,
 			A:      cpu.A,
 			X:      cpu.X,

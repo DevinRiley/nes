@@ -32,10 +32,16 @@ const (
 //
 // See: https://www.nesdev.org/wiki/PPU
 type PPU struct {
+	ppuState
+
 	mapper Mapper
 	// the mapper, if it watches the PPU's address bus
 	busWatcher ppuBusWatcher
+}
 
+// ppuState is everything about the PPU that changes as it runs, including
+// the frame being drawn. Like cpuState, it can be saved by copying it.
+type ppuState struct {
 	// Registers
 	ctrl    byte
 	mask    byte
@@ -99,7 +105,8 @@ type PPU struct {
 }
 
 func NewPPU(mapper Mapper) *PPU {
-	p := &PPU{mapper: mapper, overflowDot: -1}
+	p := &PPU{mapper: mapper}
+	p.overflowDot = -1
 	p.busWatcher, _ = mapper.(ppuBusWatcher)
 	return p
 }

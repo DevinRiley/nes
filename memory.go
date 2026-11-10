@@ -19,19 +19,26 @@ type Memory interface {
 //
 // See: https://www.nesdev.org/wiki/CPU_memory_map
 type Bus struct {
-	RAM         [0x0800]byte
-	Mapper      Mapper
-	PPU         *PPU
-	APU         *APU
-	Controller1 Controller
-	Controller2 Controller
+	busState
 
-	openBus byte // the last value read or written
+	Mapper Mapper
+	PPU    *PPU
+	APU    *APU
 
 	// StartOAMDMA is called when the CPU writes a page number to $4014, to
 	// copy that page to the PPU's sprite memory. The CPU's DMA unit does
 	// the copying.
 	StartOAMDMA func(page byte)
+}
+
+// busState is the console's RAM and controllers, and the last value on the
+// bus. Like cpuState, it can be saved by copying it.
+type busState struct {
+	RAM         [0x0800]byte
+	Controller1 Controller
+	Controller2 Controller
+
+	openBus byte // the last value read or written
 }
 
 func NewBus(mapper Mapper) *Bus {

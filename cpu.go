@@ -5,6 +5,24 @@ import (
 )
 
 type CPU struct {
+	cpuState
+
+	Memory Memory
+	Debug  bool
+
+	// Clock runs the rest of the console alongside the CPU. Every CPU
+	// cycle is exactly one read or write on the bus, and the clock is
+	// advanced around each one. It's nil in tests that only need the CPU.
+	Clock Clock
+
+	// FillDMC receives the sample byte a DMC DMA read
+	FillDMC func(value byte)
+}
+
+// cpuState is everything about the CPU that changes as it runs. It's
+// plain data, kept apart from the CPU's connections to the rest of the
+// console, so it can be saved and restored by copying it. See State.
+type cpuState struct {
 	PC     uint16
 	SP     uint8
 	A      uint8
@@ -19,13 +37,6 @@ type CPU struct {
 	ZFlag  bool // zero flag
 	CFlag  bool // carry flag
 	Cycles uint
-	Memory Memory
-	Debug  bool
-
-	// Clock runs the rest of the console alongside the CPU. Every CPU
-	// cycle is exactly one read or write on the bus, and the clock is
-	// advanced around each one. It's nil in tests that only need the CPU.
-	Clock Clock
 
 	// Interrupt state, sampled at the end of every cycle. See endCycle.
 	nmiLine     bool
@@ -41,8 +52,6 @@ type CPU struct {
 	oamDMAPage    byte
 	dmcDMA        bool
 	dmcAddress    uint16
-	// FillDMC receives the sample byte a DMC DMA read
-	FillDMC func(value byte)
 
 	context InstructionContext // the current instruction's operand
 }
@@ -375,13 +384,5 @@ func (cpu *CPU) readPointer(address byte) uint16 {
 }
 
 func NewCPU(memory Memory) *CPU {
-	return &CPU{
-		Memory: memory,
-		PC:     0x00,
-		SP:     0xFD,
-		A:      0x00,
-		X:      0x00,
-		Y:      0x00,
-		Cycles: 0,
-	}
+	return &CPU{Memory: memory, cpuState: cpuState{SP: 0xFD}}
 }

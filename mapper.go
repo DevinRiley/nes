@@ -16,6 +16,21 @@ type Mapper interface {
 	PPURead(address uint16) byte
 	PPUWrite(address uint16, value byte)
 	Mirroring() Mirroring
+
+	// saveState and loadState copy the cartridge's RAM and the mapper's
+	// registers to and from a mapperState
+	saveState(state *mapperState)
+	loadState(state *mapperState)
+}
+
+// mapperState is everything about a cartridge that changes: its RAM, the
+// banks that are mapped, and the registers of whichever mapper it has.
+// It's plain data, so it can be saved by copying it. See State.
+type mapperState struct {
+	cartridge cartridgeState
+	chrRAM    [0x2000]byte
+	mmc1      mmc1State
+	mmc3      mmc3State
 }
 
 // ppuBusWatcher is a mapper that watches every address the PPU puts on its
@@ -54,10 +69,15 @@ func NewMapper(rom *ROM) (Mapper, error) {
 // fine grained enough for any mapper's banks. Mappers embed it and switch
 // banks by calling mapPRG and mapCHR.
 type cartridge struct {
-	PRGROM    []byte
+	cartridgeState
+
+	PRGROM   []byte
+	CHR      []byte
+	CHRIsRAM bool
+}
+
+type cartridgeState struct {
 	PRGRAM    [0x2000]byte
-	CHR       []byte
-	CHRIsRAM  bool
 	mirroring Mirroring
 
 	prgBanks [4]int // offsets into PRGROM for $8000, $A000, $C000, $E000
@@ -65,7 +85,8 @@ type cartridge struct {
 }
 
 func newCartridge(rom *ROM) (cartridge, error) {
-	c := cartridge{PRGROM: rom.PRGData, CHR: rom.CHRData, mirroring: rom.Mirroring}
+	c := cartridge{PRGROM: rom.PRGData, CHR: rom.CHRData}
+	c.mirroring = rom.Mirroring
 
 	if len(c.PRGROM) == 0 || len(c.PRGROM)%0x2000 != 0 {
 		return c, fmt.Errorf("PRG ROM must be a multiple of 8KB, got %d bytes", len(c.PRGROM))
@@ -137,6 +158,20 @@ func (c *cartridge) PPUWrite(address uint16, value byte) {
 
 func (c *cartridge) Mirroring() Mirroring {
 	return c.mirroring
+}
+
+func (c *cartridge) saveState(state *mapperState) {
+	state.cartridge = c.cartridgeState
+	if c.CHRIsRAM {
+		copy(state.chrRAM[:], c.CHR)
+	}
+}
+
+func (c *cartridge) loadState(state *mapperState) {
+	c.cartridgeState = state.cartridge
+	if c.CHRIsRAM {
+		copy(c.CHR, state.chrRAM[:])
+	}
 }
 
 // NROM (mapper 0) has no bank switching. 16KB or 32KB of PRG ROM is mapped
@@ -267,7 +302,10 @@ func (m *AxROM) Write(address uint16, value byte) {
 // See: https://www.nesdev.org/wiki/MMC1
 type MMC1 struct {
 	cartridge
+	mmc1State
+}
 
+type mmc1State struct {
 	shift      byte
 	shiftCount int
 
@@ -284,7 +322,8 @@ func NewMMC1(rom *ROM) (*MMC1, error) {
 	}
 	// MMC1 starts with the last PRG bank fixed at $C000, so the reset
 	// vector is always there
-	m := &MMC1{cartridge: c, control: 0x0C}
+	m := &MMC1{cartridge: c}
+	m.control = 0x0C
 	m.updateBanks()
 	return m, nil
 }
@@ -323,6 +362,16 @@ func (m *MMC1) Write(address uint16, value byte) {
 	m.shift = 0
 	m.shiftCount = 0
 	m.updateBanks()
+}
+
+func (m *MMC1) saveState(state *mapperState) {
+	m.cartridge.saveState(state)
+	state.mmc1 = m.mmc1State
+}
+
+func (m *MMC1) loadState(state *mapperState) {
+	m.cartridge.loadState(state)
+	m.mmc1State = state.mmc1
 }
 
 func (m *MMC1) updateBanks() {
@@ -382,7 +431,10 @@ func (m *MMC1) updateBanks() {
 // See: https://www.nesdev.org/wiki/MMC3
 type MMC3 struct {
 	cartridge
+	mmc3State
+}
 
+type mmc3State struct {
 	bankSelect byte
 	registers  [8]byte
 
@@ -411,6 +463,16 @@ func NewMMC3(rom *ROM) (*MMC3, error) {
 	m := &MMC3{cartridge: c}
 	m.updateBanks()
 	return m, nil
+}
+
+func (m *MMC3) saveState(state *mapperState) {
+	m.cartridge.saveState(state)
+	state.mmc3 = m.mmc3State
+}
+
+func (m *MMC3) loadState(state *mapperState) {
+	m.cartridge.loadState(state)
+	m.mmc3State = state.mmc3
 }
 
 func (m *MMC3) Write(address uint16, value byte) {

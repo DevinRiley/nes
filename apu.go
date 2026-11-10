@@ -14,6 +14,29 @@ const cpuClockRate = 1789773.0
 //
 // See: https://www.nesdev.org/wiki/APU
 type APU struct {
+	apuState
+
+	// StartDMA asks the CPU's DMA unit to fetch the sample byte at address
+	// for the DMC, which it passes to FillDMC.
+	StartDMA func(address uint16)
+
+	// Output receives audio samples at SampleRate. Samples are not generated
+	// when Output is nil.
+	Output     func(sample float32)
+	SampleRate float64
+
+	// Turning the APU's output into samples. This isn't part of apuState,
+	// since it doesn't affect the emulation, and restoring it when a state
+	// is loaded would only make the audio click.
+	sampleCycles float64 // CPU cycles until the next output sample
+	sampleSum    float64
+	sampleCount  int
+	filters      [3]filter
+}
+
+// apuState is everything about the APU that changes as it runs. Like
+// cpuState, it can be saved by copying it.
+type apuState struct {
 	pulse1   pulse
 	pulse2   pulse
 	triangle triangle
@@ -28,20 +51,6 @@ type APU struct {
 
 	frameWrite      byte // the last $4017 write, which takes effect after a delay
 	frameWriteDelay byte
-
-	// StartDMA asks the CPU's DMA unit to fetch the sample byte at address
-	// for the DMC, which it passes to FillDMC.
-	StartDMA func(address uint16)
-
-	// Output receives audio samples at SampleRate. Samples are not generated
-	// when Output is nil.
-	Output     func(sample float32)
-	SampleRate float64
-
-	sampleCycles float64 // CPU cycles until the next output sample
-	sampleSum    float64
-	sampleCount  int
-	filters      [3]filter
 }
 
 func NewAPU() *APU {

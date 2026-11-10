@@ -15,6 +15,8 @@ type Console struct {
 
 	// the mapper, if it can raise IRQs
 	mapperIRQ irqSource
+
+	game uint32 // a checksum of the ROM, for save states
 }
 
 func NewConsole(rom *ROM) (*Console, error) {
@@ -27,6 +29,7 @@ func NewConsole(rom *ROM) (*Console, error) {
 	cpu := NewCPU(bus)
 	console := &Console{CPU: cpu, PPU: bus.PPU, APU: bus.APU, Bus: bus}
 	console.mapperIRQ, _ = mapper.(irqSource)
+	console.game = gameChecksum(rom)
 
 	cpu.Clock = console
 	cpu.FillDMC = bus.APU.FillDMC
