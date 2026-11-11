@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NES</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #111;
+    color: #ddd;
+    font: 16px/1.5 system-ui, sans-serif;
+  }
+  #picker {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    padding: 1rem;
+    text-align: center;
+  }
+  #picker.dragging {
+    background: #222;
+    outline: 3px dashed #666;
+    outline-offset: -1rem;
+  }
+  label {
+    padding: 0.6rem 1.2rem;
+    border-radius: 6px;
+    background: #c33;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  label.loading {
+    background: #555;
+    cursor: wait;
+  }
+  input {
+    display: none;
+  }
+  .keys {
+    color: #999;
+    font-size: 0.9rem;
+  }
+  #error {
+    color: #f77;
+  }
+</style>
+</head>
+<body>
+<div id="picker">
+  <h1>NES</h1>
+  <label id="choose" class="loading">Loading...<input type="file" id="file" accept=".nes" disabled></label>
+  <p>or drop a <code>.nes</code> file here</p>
+  <p class="keys">Arrows to move, X is A, Z is B, Enter is Start, right Shift is Select</p>
+  <p id="error"></p>
+</div>
+<script src="wasm_exec.js"></script>
+<script>
+  const picker = document.getElementById("picker");
+  const choose = document.getElementById("choose");
+  const fileInput = document.getElementById("file");
+
+  function showError(message) {
+    document.getElementById("error").textContent = message;
+  }
+
+  async function start(file) {
+    const data = new Uint8Array(await file.arrayBuffer());
+    picker.remove();
+    startNES(file.name, data);
+  }
+
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files.length > 0) {
+      start(fileInput.files[0]);
+    }
+  });
+
+  picker.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    picker.classList.add("dragging");
+  });
+  picker.addEventListener("dragleave", () => picker.classList.remove("dragging"));
+  picker.addEventListener("drop", (event) => {
+    event.preventDefault();
+    picker.classList.remove("dragging");
+    if (event.dataTransfer.files.length > 0 && typeof startNES === "function") {
+      start(event.dataTransfer.files[0]);
+    }
+  });
+
+  // Run the emulator, which waits for a ROM by defining startNES
+  const go = new Go();
+  WebAssembly.instantiateStreaming(fetch("nes.wasm"), go.importObject)
+    .then((result) => {
+      choose.firstChild.textContent = "Choose a ROM";
+      choose.classList.remove("loading");
+      fileInput.disabled = false;
+      return go.run(result.instance);
+    })
+    .catch((err) => showError("Couldn't load the emulator: " + err));
+</script>
+</body>
+</html>

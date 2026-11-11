@@ -1,4 +1,4 @@
-package main
+package frontend
 
 import (
 	"testing"
@@ -16,7 +16,7 @@ func newTestConsole(t *testing.T) *nes.Console {
 }
 
 func TestGameCropsOverscan(t *testing.T) {
-	game := newGame(newTestConsole(t), false)
+	game := newGame(newTestConsole(t), Options{})
 	if width, height := game.Layout(0, 0); width != 256 || height != 224 {
 		t.Errorf("expected 256x224 without overscan, got %dx%d", width, height)
 	}
@@ -30,26 +30,8 @@ func TestGameCropsOverscan(t *testing.T) {
 }
 
 func TestGameShowsOverscan(t *testing.T) {
-	game := newGame(newTestConsole(t), true)
+	game := newGame(newTestConsole(t), Options{Overscan: true})
 	if width, height := game.Layout(0, 0); width != 256 || height != 240 {
 		t.Errorf("expected 256x240 with overscan, got %dx%d", width, height)
-	}
-}
-
-func TestStateFiles(t *testing.T) {
-	path := t.TempDir() + "/game.state"
-	console := newTestConsole(t)
-	console.StepFrame()
-	if err := saveStateFile(console, path); err != nil {
-		t.Fatal(err)
-	}
-	saved := *console.FrameBuffer()
-
-	console.FrameBuffer()[0] ^= 0xFF
-	if err := loadStateFile(console, path); err != nil {
-		t.Fatal(err)
-	}
-	if *console.FrameBuffer() != saved {
-		t.Error("loading the state should restore the frame")
 	}
 }

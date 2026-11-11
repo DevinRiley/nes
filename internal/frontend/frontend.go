@@ -1,10 +1,10 @@
-package main
+// Package frontend plays a console in an Ebitengine window, or in a canvas
+// on a web page when built for WebAssembly: it draws the frames, plays the
+// audio, reads the keyboard, and paces the emulation.
+package frontend
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
+	"log"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -45,8 +45,21 @@ type Game struct {
 	firstLine int
 	lines     int
 
-	// where F5 saves the console's state, and F9 loads it from
-	statePath string
+	options Options
+}
+
+// Options are the settings for Run.
+type Options struct {
+	Title string
+
+	// Overscan shows all 240 lines, including the top and bottom 8 that
+	// TVs hid
+	Overscan bool
+
+	// SaveState and LoadState, if they're set, are called when F5 and F9
+	// are pressed
+	SaveState func() error
+	LoadState func() error
 }
 
 func (g *Game) Update() error {
@@ -62,18 +75,18 @@ func (g *Game) Update() error {
 	}
 	g.console.SetButtons(1, buttons)
 
-	if inpututil.IsKeyJustPressed(ebiten.KeyF5) {
-		if err := saveStateFile(g.console, g.statePath); err != nil {
-			fmt.Fprintln(os.Stderr, "saving state:", err)
+	if inpututil.IsKeyJustPressed(ebiten.KeyF5) && g.options.SaveState != nil {
+		if err := g.options.SaveState(); err != nil {
+			log.Println("saving state:", err)
 		} else {
-			fmt.Fprintln(os.Stderr, "saved state to", g.statePath)
+			log.Println("saved state")
 		}
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyF9) {
-		if err := loadStateFile(g.console, g.statePath); err != nil {
-			fmt.Fprintln(os.Stderr, "loading state:", err)
+	if inpututil.IsKeyJustPressed(ebiten.KeyF9) && g.options.LoadState != nil {
+		if err := g.options.LoadState(); err != nil {
+			log.Println("loading state:", err)
 		} else {
-			fmt.Fprintln(os.Stderr, "loaded state from", g.statePath)
+			log.Println("loaded state")
 		}
 	}
 
@@ -116,9 +129,7 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return nes.ScreenWidth, g.lines
 }
 
-// newGame returns a game showing the lines a TV would, or all 240 lines
-// with overscan.
-func newGame(console *nes.Console, overscan bool) *Game {
+func newGame(console *nes.Console, options Options) *Game {
 	stream := &audioStream{}
 	console.SetAudioOutput(audioSampleRate, stream.Push)
 
@@ -127,8 +138,9 @@ func newGame(console *nes.Console, overscan bool) *Game {
 		audio:     stream,
 		firstLine: overscanLines,
 		lines:     nes.ScreenHeight - 2*overscanLines,
+		options:   options,
 	}
-	if overscan {
+	if options.Overscan {
 		game.firstLine = 0
 		game.lines = nes.ScreenHeight
 	}
@@ -136,11 +148,9 @@ func newGame(console *nes.Console, overscan bool) *Game {
 	return game
 }
 
-// runWindow plays the console in a window, titled after the ROM. Its state
-// is saved next to the ROM, with the extension .state.
-func runWindow(console *nes.Console, romPath string, overscan bool) error {
-	game := newGame(console, overscan)
-	game.statePath = strings.TrimSuffix(romPath, filepath.Ext(romPath)) + ".state"
+// Run plays the console until the window is closed or Escape is pressed.
+func Run(console *nes.Console, options Options) error {
+	game := newGame(console, options)
 
 	player, err := audio.NewContext(audioSampleRate).NewPlayer(game.audio)
 	if err != nil {
@@ -151,7 +161,7 @@ func runWindow(console *nes.Console, romPath string, overscan bool) error {
 	player.SetBufferSize(50 * time.Millisecond)
 	player.Play()
 
-	ebiten.SetWindowTitle(filepath.Base(romPath))
+	ebiten.SetWindowTitle(options.Title)
 	ebiten.SetWindowSize(nes.ScreenWidth*3, game.lines*3)
 	return ebiten.RunGame(game)
 }

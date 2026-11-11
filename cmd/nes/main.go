@@ -5,8 +5,11 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/DevinRiley/nes"
+	"github.com/DevinRiley/nes/internal/frontend"
 )
 
 // Keys: arrows, X (A), Z (B), Enter (start), right Shift (select), F5 to
@@ -36,7 +39,15 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := runWindow(console, path, *overscan); err != nil {
+	// the state is saved next to the ROM, with the extension .state
+	statePath := strings.TrimSuffix(path, filepath.Ext(path)) + ".state"
+	options := frontend.Options{
+		Title:     filepath.Base(path),
+		Overscan:  *overscan,
+		SaveState: func() error { return saveStateFile(console, statePath) },
+		LoadState: func() error { return loadStateFile(console, statePath) },
+	}
+	if err := frontend.Run(console, options); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

@@ -1,0 +1,80 @@
+// Command webserver builds the emulator for the web and serves it, to try
+// it in a browser. Run it from the repository's root:
+//
+//	go run ./cmd/webserver
+//
+// then open http://localhost:8080. With -out, it writes the site to a
+// directory instead, to host somewhere else.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+)
+
+func main() {
+	addr := flag.String("addr", "localhost:8080", "address to serve on")
+	out := flag.String("out", "", "write the site to this directory instead of serving it")
+	flag.Parse()
+
+	dir := *out
+	if dir == "" {
+		var err error
+		if dir, err = os.MkdirTemp("", "nes-web"); err != nil {
+			log.Fatal(err)
+		}
+		defer os.RemoveAll(dir)
+	}
+
+	if err := build(dir); err != nil {
+		log.Fatal(err)
+	}
+	if *out != "" {
+		return
+	}
+
+	fmt.Printf("serving the emulator at http://%s\n", *addr)
+	log.Fatal(http.ListenAndServe(*addr, http.FileServer(http.Dir(dir))))
+}
+
+// build writes the site to dir: the page, the emulator built as
+// WebAssembly, and Go's JavaScript support for running it, which has to
+// come from the same Go version that built it.
+func build(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+
+	cmd := exec.Command("go", "build", "-o", filepath.Join(dir, "nes.wasm"), "./cmd/web")
+	cmd.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("building the emulator (run this from the repository's root): %w", err)
+	}
+
+	goroot, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		goroot = []byte(runtime.GOROOT())
+	}
+	files := map[string]string{
+		"index.html":   filepath.Join("cmd", "web", "index.html"),
+		"wasm_exec.js": filepath.Join(strings.TrimSpace(string(goroot)), "misc", "wasm", "wasm_exec.js"),
+	}
+	for name, source := range files {
+		data, err := os.ReadFile(source)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
