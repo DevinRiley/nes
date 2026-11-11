@@ -1,7 +1,6 @@
 package nes
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 )
@@ -16,9 +15,9 @@ func stateTestInput(frame int) byte {
 	return inputs[(frame/23)%len(inputs)]
 }
 
-// stateTestROMs returns ROMs to test save states with: nestest, plus any
-// games in roms/, and test ROMs that use IRQs, DMA, MMC3, and the PPU's
-// open bus decay, if the test ROMs are there.
+// stateTestROMs returns ROMs to test save states with: nestest, test ROMs
+// that use IRQs, DMA, MMC3, and the PPU's open bus decay, and any games in
+// roms/.
 func stateTestROMs() []string {
 	paths := []string{"nestest.nes"}
 	games, _ := filepath.Glob("roms/*.nes")
@@ -31,10 +30,7 @@ func stateTestROMs() []string {
 		"sprdma_and_dmc_dma/sprdma_and_dmc_dma.nes",
 		"sprite_overflow_tests/3.Timing.nes",
 	} {
-		path = filepath.Join(testROMDir, path)
-		if _, err := os.Stat(path); err == nil {
-			paths = append(paths, path)
-		}
+		paths = append(paths, filepath.Join(testROMDir, path))
 	}
 	return paths
 }

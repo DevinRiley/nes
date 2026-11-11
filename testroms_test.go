@@ -1,19 +1,15 @@
 package nes
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
 // Test ROMs, mostly by blargg, that check the emulator against hardware.
-// They aren't in the repo; to run them, put the collection in testroms/:
-//
-//	git clone https://github.com/christopherpow/nes-test-roms testroms
-//
-// Each ROM reports its result at $6000: $80 while it runs, then 0 if it
-// passed or an error code, with a message at $6004.
+// See testroms/README.md. Most report their result at $6000: $80 while
+// they run, then 0 if they passed or an error code, with a message at
+// $6004.
 const testROMDir = "testroms"
 
 // The test ROMs that pass. Ones that don't yet:
@@ -128,8 +124,8 @@ var passingScreenTestROMs = map[string]string{
 }
 
 func TestROMs(t *testing.T) {
-	if _, err := os.Stat(testROMDir); err != nil {
-		t.Skip("test ROMs not found in", testROMDir)
+	if testing.Short() {
+		t.Skip("the test ROMs take a while to run")
 	}
 
 	for _, path := range passingTestROMs {
