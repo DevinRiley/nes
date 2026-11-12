@@ -4,11 +4,13 @@
 package frontend
 
 import (
+	"fmt"
 	"log"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/audio"
+	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/DevinRiley/nes"
@@ -46,6 +48,7 @@ type Game struct {
 	lines     int
 
 	options Options
+	stats   stats
 }
 
 // Options are the settings for Run.
@@ -55,6 +58,10 @@ type Options struct {
 	// Overscan shows all 240 lines, including the top and bottom 8 that
 	// TVs hid
 	Overscan bool
+
+	// ShowStats shows how long the emulator takes to run a frame, and the
+	// frame rate. F3 toggles it.
+	ShowStats bool
 
 	// SaveState and LoadState, if they're set, are called when F5 and F9
 	// are pressed
@@ -75,6 +82,9 @@ func (g *Game) Update() error {
 	}
 	g.console.SetButtons(1, buttons)
 
+	if inpututil.IsKeyJustPressed(ebiten.KeyF3) {
+		g.options.ShowStats = !g.options.ShowStats
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyF5) && g.options.SaveState != nil {
 		if err := g.options.SaveState(); err != nil {
 			log.Println("saving state:", err)
@@ -101,15 +111,40 @@ func (g *Game) Update() error {
 func (g *Game) runFrames() int {
 	frames := 0
 	for frames < maxFramesPerUpdate && g.audio.Len() < audioBufferTarget {
+		start := time.Now()
 		g.console.StepFrame()
+		g.stats.addFrame(time.Since(start))
 		frames++
 	}
 	return frames
 }
 
+// stats keeps the average time the emulator takes to run a frame, over
+// the last second.
+type stats struct {
+	total   time.Duration
+	frames  int
+	average time.Duration
+}
+
+func (s *stats) addFrame(elapsed time.Duration) {
+	s.total += elapsed
+	s.frames++
+	if s.frames == 60 {
+		s.average = s.total / 60
+		s.total, s.frames = 0, 0
+	}
+}
+
 func (g *Game) Draw(screen *ebiten.Image) {
 	g.updatePixels()
 	screen.WritePixels(g.pixels)
+
+	if g.options.ShowStats {
+		// a frame has to take less than 16.7ms to keep up
+		ms := float64(g.stats.average.Microseconds()) / 1000
+		ebitenutil.DebugPrint(screen, fmt.Sprintf("%.1f ms/frame\n%.0f fps", ms, ebiten.ActualTPS()))
+	}
 }
 
 // updatePixels converts the visible lines of the frame to RGBA.

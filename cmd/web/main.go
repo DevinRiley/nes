@@ -30,7 +30,7 @@ func main() {
 		return
 	}
 
-	if err := frontend.Run(console, frontend.Options{Title: name}); err != nil {
+	if err := frontend.Run(console, frontend.Options{Title: name, ShowStats: true}); err != nil {
 		log.Println(err)
 	}
 }

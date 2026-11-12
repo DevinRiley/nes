@@ -59,13 +59,13 @@ func build(dir string) error {
 		return fmt.Errorf("building the emulator (run this from the repository's root): %w", err)
 	}
 
-	goroot, err := exec.Command("go", "env", "GOROOT").Output()
+	wasmExec, err := findWasmExec()
 	if err != nil {
-		goroot = []byte(runtime.GOROOT())
+		return err
 	}
 	files := map[string]string{
 		"index.html":   filepath.Join("cmd", "web", "index.html"),
-		"wasm_exec.js": filepath.Join(strings.TrimSpace(string(goroot)), "misc", "wasm", "wasm_exec.js"),
+		"wasm_exec.js": wasmExec,
 	}
 	for name, source := range files {
 		data, err := os.ReadFile(source)
@@ -77,4 +77,20 @@ func build(dir string) error {
 		}
 	}
 	return nil
+}
+
+// findWasmExec finds wasm_exec.js in the Go installation, which moved from
+// misc/wasm to lib/wasm in Go 1.24.
+func findWasmExec() (string, error) {
+	goroot, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		goroot = []byte(runtime.GOROOT())
+	}
+	for _, dir := range []string{"lib", "misc"} {
+		path := filepath.Join(strings.TrimSpace(string(goroot)), dir, "wasm", "wasm_exec.js")
+		if _, err := os.Stat(path); err == nil {
+			return path, nil
+		}
+	}
+	return "", fmt.Errorf("can't find wasm_exec.js in the Go installation at %s", goroot)
 }
