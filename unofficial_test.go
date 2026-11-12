@@ -184,7 +184,7 @@ func TestUnofficialRMWCycles(t *testing.T) {
 	for _, base := range []byte{0x00, 0x20, 0x40, 0x60, 0xC0, 0xE0} {
 		for column, expected := range cycles {
 			opcode := base + column
-			if instruction := instructionMap[opcode]; instruction.Cycles != expected || instruction.AddCycleOnPageCross {
+			if instruction := instructions[opcode]; instruction.Cycles != expected || instruction.AddCycleOnPageCross {
 				t.Errorf("opcode $%02X has %d cycles, expected %d with no page cross penalty",
 					opcode, instruction.Cycles, expected)
 			}

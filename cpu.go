@@ -100,14 +100,14 @@ func (cpu *CPU) Step() {
 // the cycle count comes out right without being looked up.
 func (cpu *CPU) Exec() {
 	if cpu.Debug {
-		if instruction, ok := instructionMap[cpu.Memory.Read(cpu.PC)]; ok {
+		if instruction := instructions[cpu.Memory.Read(cpu.PC)]; instruction.Exec != nil {
 			cpu.PrintTest(instruction)
 		}
 	}
 
 	opcode := cpu.fetch()
-	instruction, ok := instructionMap[opcode]
-	if !ok {
+	instruction := &instructions[opcode]
+	if instruction.Exec == nil {
 		panic(fmt.Sprintf("unimplemented opcode $%02X at $%04X", opcode, cpu.PC-1))
 	}
 
@@ -307,7 +307,7 @@ func (cpu *CPU) modify(context *InstructionContext, operation func(byte) byte) b
 // address runs the addressing mode's cycles: fetching the instruction's
 // operand bytes, reading any pointers, and the dummy reads the 6502 makes
 // while it adds an index. It leaves the PC on the next instruction.
-func (cpu *CPU) address(instruction Instruction) *InstructionContext {
+func (cpu *CPU) address(instruction *Instruction) *InstructionContext {
 	var address uint16
 	mode := instruction.AddressingMode
 
@@ -367,7 +367,7 @@ func (cpu *CPU) address(instruction Instruction) *InstructionContext {
 // high byte. Instructions that only read skip that dummy read when the high
 // byte didn't change, which is why they take an extra cycle only when they
 // cross a page. Writes and read-modify-writes always make it.
-func (cpu *CPU) indexed(base uint16, index byte, instruction Instruction) uint16 {
+func (cpu *CPU) indexed(base uint16, index byte, instruction *Instruction) uint16 {
 	address := base + uint16(index)
 	if address&0xFF00 != base&0xFF00 || !instruction.AddCycleOnPageCross {
 		cpu.read(base&0xFF00 | address&0x00FF)

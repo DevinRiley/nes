@@ -5167,7 +5167,10 @@ func TestExecPanicsOnUnimplementedOpcode(t *testing.T) {
 // The CPU counts cycles by its bus accesses, so check every instruction
 // makes as many as the table says, with and without crossing a page.
 func TestInstructionCyclesMatchTable(t *testing.T) {
-	for opcode, instruction := range instructionMap {
+	for opcode, instruction := range instructions {
+		if instruction.Exec == nil {
+			continue
+		}
 		if instruction.AddressingMode == Relative {
 			continue // branches are tested on their own
 		}
@@ -5176,7 +5179,7 @@ func TestInstructionCyclesMatchTable(t *testing.T) {
 			cpu.PC = 0x0200
 			cpu.X = 0x01
 			cpu.Y = 0x01
-			cpu.Memory.Write(0x0200, opcode)
+			cpu.Memory.Write(0x0200, byte(opcode))
 			// operand $0310, or $03FF so adding an index crosses a page,
 			// which is also where the zero page pointer at $10 points
 			lo := byte(0x10)
@@ -5215,12 +5218,15 @@ func TestInstructionSizesMatchAddressingModes(t *testing.T) {
 		Immediate: 2, ZeroPage: 2, ZeroPageX: 2, ZeroPageY: 2, Relative: 2, IndexedIndirect: 2, IndirectIndexed: 2,
 		Absolute: 3, AbsoluteX: 3, AbsoluteY: 3, Indirect: 3,
 	}
-	for opcode, instruction := range instructionMap {
+	for opcode, instruction := range instructions {
+		if instruction.Exec == nil {
+			continue
+		}
 		// BRK is followed by a padding byte
 		if opcode != 0x00 && sizes[instruction.AddressingMode] != instruction.Bytes {
 			t.Errorf("$%02X %s: %d bytes doesn't match its addressing mode", opcode, instruction.Assembly, instruction.Bytes)
 		}
-		if instruction.Opcode != opcode {
+		if instruction.Opcode != byte(opcode) {
 			t.Errorf("$%02X %s has opcode $%02X", opcode, instruction.Assembly, instruction.Opcode)
 		}
 	}

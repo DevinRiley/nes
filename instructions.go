@@ -39,7 +39,10 @@ type InstructionContext struct {
 	AddressingMode AddressingMode
 }
 
-var instructionMap = map[uint8]Instruction{
+// instructions holds every implemented opcode's instruction, indexed by
+// opcode. The opcodes that aren't implemented, which jam the CPU on real
+// hardware, are left empty, with a nil Exec.
+var instructions = [256]Instruction{
 	0x00: Instruction{
 		Bytes:               2,
 		Cycles:              7,
