@@ -21,6 +21,13 @@ type Mapper interface {
 	// registers to and from a mapperState
 	saveState(state *mapperState)
 	loadState(state *mapperState)
+
+	// memory returns the cartridge's memory. Mappers differ in how they
+	// handle writes, which is how they switch banks, but reads all work
+	// the same way, through the banks they've mapped. So the bus and PPU,
+	// which read the cartridge millions of times a second, read it
+	// directly, which is faster than going through this interface.
+	memory() *cartridge
 }
 
 // mapperState is everything about a cartridge that changes: its RAM, the
@@ -158,6 +165,10 @@ func (c *cartridge) PPUWrite(address uint16, value byte) {
 
 func (c *cartridge) Mirroring() Mirroring {
 	return c.mirroring
+}
+
+func (c *cartridge) memory() *cartridge {
+	return c
 }
 
 func (c *cartridge) saveState(state *mapperState) {

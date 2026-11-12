@@ -21,9 +21,10 @@ type Memory interface {
 type Bus struct {
 	busState
 
-	Mapper Mapper
-	PPU    *PPU
-	APU    *APU
+	Mapper    Mapper
+	cartridge *cartridge // the mapper's memory, for reading
+	PPU       *PPU
+	APU       *APU
 
 	// StartOAMDMA is called when the CPU writes a page number to $4014, to
 	// copy that page to the PPU's sprite memory. The CPU's DMA unit does
@@ -42,7 +43,7 @@ type busState struct {
 }
 
 func NewBus(mapper Mapper) *Bus {
-	return &Bus{Mapper: mapper, PPU: NewPPU(mapper), APU: NewAPU()}
+	return &Bus{Mapper: mapper, cartridge: mapper.memory(), PPU: NewPPU(mapper), APU: NewAPU()}
 }
 
 // Read returns what's on the data bus after a read. Addresses that nothing
@@ -67,7 +68,7 @@ func (bus *Bus) Read(address uint16) byte {
 	case address < 0x6000:
 		// the write only APU registers, and unused cartridge space
 	default:
-		bus.openBus = bus.Mapper.Read(address)
+		bus.openBus = bus.cartridge.Read(address)
 	}
 	return bus.openBus
 }

@@ -34,7 +34,7 @@ const (
 type PPU struct {
 	ppuState
 
-	mapper Mapper
+	cartridge *cartridge // the mapper's memory, for reading
 	// the mapper, if it watches the PPU's address bus
 	busWatcher ppuBusWatcher
 }
@@ -91,12 +91,12 @@ type ppuState struct {
 	secondaryCount  int
 	overflowDot     int
 
-	// The sprites on the current scanline, found on the line before
-	spriteCount    int
-	spritePatterns [8]uint32 // 4 bits per pixel, like tileData
-	spriteX        [8]byte
-	spriteBehind   [8]bool // drawn behind the background
-	spriteZero     [8]bool // is sprite 0
+	// The sprites on the current scanline, found on the line before and
+	// drawn into a line of pixels as their patterns are fetched: 0 where
+	// there's no sprite, otherwise 4 bits of palette and color, and the
+	// spriteBehind and spriteZero flags
+	spriteCount int
+	spriteLine  [ScreenWidth]byte
 
 	spritePatternLo byte // the low byte of the sprite being fetched
 
@@ -105,7 +105,7 @@ type ppuState struct {
 }
 
 func NewPPU(mapper Mapper) *PPU {
-	p := &PPU{mapper: mapper}
+	p := &PPU{cartridge: mapper.memory()}
 	p.overflowDot = -1
 	p.busWatcher, _ = mapper.(ppuBusWatcher)
 	return p
@@ -263,7 +263,7 @@ func (p *PPU) read(address uint16) byte {
 	address &= 0x3FFF
 	switch {
 	case address < 0x2000:
-		return p.mapper.PPURead(address)
+		return p.cartridge.PPURead(address)
 	case address < 0x3F00:
 		return p.nametables[p.nametableIndex(address)]
 	default:
@@ -275,7 +275,7 @@ func (p *PPU) write(address uint16, value byte) {
 	address &= 0x3FFF
 	switch {
 	case address < 0x2000:
-		p.mapper.PPUWrite(address, value)
+		p.cartridge.PPUWrite(address, value)
 	case address < 0x3F00:
 		p.nametables[p.nametableIndex(address)] = value
 	default:
@@ -290,7 +290,7 @@ func (p *PPU) nametableIndex(address uint16) uint16 {
 	table := address / 0x0400
 	offset := address & 0x03FF
 
-	switch p.mapper.Mirroring() {
+	switch p.cartridge.mirroring {
 	case Horizontal:
 		table = table / 2
 	case Vertical:
@@ -371,50 +371,65 @@ func (p *PPU) Step() {
 // See: https://www.nesdev.org/wiki/PPU_rendering
 func (p *PPU) fetch(visible bool) {
 	dot := p.Dot
-	if (dot >= 1 && dot <= 256) || (dot >= 321 && dot <= 336) {
-		p.tileData <<= 4
-		switch dot % 8 {
-		case 1:
-			p.nametableByte = p.fetchByte(0x2000 | p.v&0x0FFF)
-		case 3:
-			// Each attribute byte holds the palettes for a 4x4 tile area,
-			// two bits for each 2x2 tile quadrant
-			attribute := p.fetchByte(0x23C0 | p.v&0x0C00 | (p.v>>4)&0x38 | (p.v>>2)&0x07)
-			shift := (p.v>>4)&0x04 | p.v&0x02
-			p.attributeBits = (attribute >> shift) & 0x03
-		case 5:
-			p.patternLo = p.fetchByte(p.backgroundAddress())
-		case 7:
-			p.patternHi = p.fetchByte(p.backgroundAddress() + 8)
-		case 0:
-			p.storeTile()
-			p.v = incrementX(p.v)
-		}
-	}
-
-	if dot >= 257 && dot <= 320 {
-		p.fetchSprites(visible)
-	}
-
 	switch {
-	case dot == 65 && visible:
-		p.evaluateSprites()
-	case dot == p.overflowDot && visible:
-		p.status |= statusSpriteOverflow
-	case dot == 256:
-		p.incrementY()
-	case dot == 257:
-		p.copyHorizontal()
-	case dot >= 280 && dot <= 304 && !visible:
-		p.copyVertical()
+	case dot == 0:
+		// idle
+	case dot <= 256:
+		p.fetchTile(dot)
+		if visible {
+			if dot == 65 {
+				p.evaluateSprites()
+			} else if dot == p.overflowDot {
+				p.status |= statusSpriteOverflow
+			}
+		}
+		if dot == 256 {
+			p.incrementY()
+		}
+	case dot <= 320:
+		p.fetchSprites(visible)
+		if dot == 257 {
+			p.copyHorizontal()
+		} else if !visible && dot >= 280 && dot <= 304 {
+			p.copyVertical()
+		}
+	case dot <= 336:
+		p.fetchTile(dot)
 	}
 }
 
-// fetchByte reads PPU memory for rendering, letting the mapper see the
-// address.
-func (p *PPU) fetchByte(address uint16) byte {
+// fetchTile does one dot of fetching the next background tile.
+func (p *PPU) fetchTile(dot int) {
+	p.tileData <<= 4
+	switch dot % 8 {
+	case 1:
+		p.nametableByte = p.fetchNametable(0x2000 | p.v&0x0FFF)
+	case 3:
+		// Each attribute byte holds the palettes for a 4x4 tile area, two
+		// bits for each 2x2 tile quadrant
+		attribute := p.fetchNametable(0x23C0 | p.v&0x0C00 | (p.v>>4)&0x38 | (p.v>>2)&0x07)
+		shift := (p.v>>4)&0x04 | p.v&0x02
+		p.attributeBits = (attribute >> shift) & 0x03
+	case 5:
+		p.patternLo = p.fetchPattern(p.backgroundAddress())
+	case 7:
+		p.patternHi = p.fetchPattern(p.backgroundAddress() + 8)
+	case 0:
+		p.storeTile()
+		p.v = incrementX(p.v)
+	}
+}
+
+// fetchNametable and fetchPattern read PPU memory for rendering, letting
+// the mapper see the address.
+func (p *PPU) fetchNametable(address uint16) byte {
 	p.watchBus(address)
-	return p.read(address)
+	return p.nametables[p.nametableIndex(address)]
+}
+
+func (p *PPU) fetchPattern(address uint16) byte {
+	p.watchBus(address)
+	return p.cartridge.PPURead(address)
 }
 
 // watchBus tells the mapper, if it watches the PPU's address bus, about an
@@ -506,9 +521,9 @@ func (p *PPU) renderPixel(rendering bool) {
 	if p.mask&maskShowBackground != 0 && (x >= 8 || p.mask&maskShowBackgroundL != 0) {
 		background = byte(p.tileData>>(32+(7-uint(p.x))*4)) & 0x0F
 	}
-	sprite, index := byte(0), -1
+	var sprite byte
 	if p.mask&maskShowSprites != 0 && (x >= 8 || p.mask&maskShowSpritesL != 0) {
-		sprite, index = p.spritePixel(x)
+		sprite = p.spriteLine[x]
 	}
 
 	bgOpaque := background&0x03 != 0
@@ -516,14 +531,14 @@ func (p *PPU) renderPixel(rendering bool) {
 
 	// Sprite 0 hit: an opaque sprite 0 pixel overlaps an opaque background
 	// pixel. It never happens at x=255.
-	if bgOpaque && spOpaque && p.spriteZero[index] && x != 255 {
+	if bgOpaque && spOpaque && sprite&spriteZero != 0 && x != 255 {
 		p.status |= statusSprite0Hit
 	}
 
 	var address uint16
 	switch {
-	case spOpaque && (!p.spriteBehind[index] || !bgOpaque):
-		address = 0x3F10 | uint16(sprite)
+	case spOpaque && (sprite&spriteBehind == 0 || !bgOpaque):
+		address = 0x3F10 | uint16(sprite&0x0F)
 	case bgOpaque:
 		address = 0x3F00 | uint16(background)
 	default:
@@ -534,28 +549,18 @@ func (p *PPU) renderPixel(rendering bool) {
 
 // outputColor looks up a palette entry, applying the grayscale bit.
 func (p *PPU) outputColor(address uint16) byte {
-	color := p.read(address) & 0x3F
+	color := p.palette[paletteIndex(address)] & 0x3F
 	if p.mask&maskGrayscale != 0 {
 		color &= 0x30
 	}
 	return color
 }
 
-// spritePixel returns the first opaque pixel of this line's sprites at x,
-// as palette and color bits, and which of the sprites it came from.
-func (p *PPU) spritePixel(x int) (byte, int) {
-	for i := 0; i < p.spriteCount; i++ {
-		offset := x - int(p.spriteX[i])
-		if offset < 0 || offset > 7 {
-			continue
-		}
-		pixel := byte(p.spritePatterns[i]>>((7-uint(offset))*4)) & 0x0F
-		if pixel&0x03 != 0 {
-			return pixel, i
-		}
-	}
-	return 0, -1
-}
+// Flags for pixels in spriteLine
+const (
+	spriteBehind = 0x10 // drawn behind the background
+	spriteZero   = 0x20 // from sprite 0
+)
 
 // evaluateSprites finds the first 8 sprites on the next scanline and
 // copies them to secondary OAM. Sprites are drawn one line below their Y
@@ -624,6 +629,7 @@ func (p *PPU) fetchSprites(visible bool) {
 		if visible {
 			p.spriteCount = p.secondaryCount
 		}
+		p.spriteLine = [ScreenWidth]byte{}
 	}
 
 	step := (p.Dot - 257) % 8
@@ -643,16 +649,33 @@ func (p *PPU) fetchSprites(visible bool) {
 
 	switch step {
 	case 0, 2:
-		p.fetchByte(0x2000 | p.v&0x0FFF)
+		p.fetchNametable(0x2000 | p.v&0x0FFF)
 	case 4:
-		p.spritePatternLo = p.fetchByte(p.spriteAddress(tile, attributes, row))
+		p.spritePatternLo = p.fetchPattern(p.spriteAddress(tile, attributes, row))
 	case 6:
-		hi := p.fetchByte(p.spriteAddress(tile, attributes, row) + 8)
+		hi := p.fetchPattern(p.spriteAddress(tile, attributes, row) + 8)
 		if slot < p.spriteCount {
-			p.spritePatterns[slot] = spritePixels(p.spritePatternLo, hi, attributes)
-			p.spriteX[slot] = sprite[3]
-			p.spriteBehind[slot] = attributes&0x20 != 0
-			p.spriteZero[slot] = p.secondaryIsZero[slot]
+			p.drawSprite(slot, sprite[3], attributes, p.spritePatternLo, hi)
+		}
+	}
+}
+
+// drawSprite draws a row of a sprite into the sprite line, where no sprite
+// earlier in OAM, which has priority, is already drawn.
+func (p *PPU) drawSprite(slot int, x, attributes, lo, hi byte) {
+	pixels := spritePixels(lo, hi, attributes)
+	var flags byte
+	if attributes&0x20 != 0 {
+		flags |= spriteBehind
+	}
+	if p.secondaryIsZero[slot] {
+		flags |= spriteZero
+	}
+
+	for i := 0; i < 8 && int(x)+i < ScreenWidth; i++ {
+		pixel := byte(pixels>>((7-uint(i))*4)) & 0x0F
+		if pixel&0x03 != 0 && p.spriteLine[int(x)+i] == 0 {
+			p.spriteLine[int(x)+i] = pixel | flags
 		}
 	}
 }
