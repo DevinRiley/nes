@@ -29,6 +29,7 @@ type APU struct {
 	// since it doesn't affect the emulation, and restoring it when a state
 	// is loaded would only make the audio click.
 	sampleCycles float64 // CPU cycles until the next output sample
+	mix          float64 // the output on the last APU cycle
 	sampleSum    float64
 	sampleCount  int
 	filters      [3]filter
@@ -274,7 +275,12 @@ func (a *APU) Mix() float64 {
 // generateSample averages the APU's output over each output sample period,
 // which also filters out frequencies too high for the output sample rate.
 func (a *APU) generateSample() {
-	a.sampleSum += a.Mix()
+	// The mix is only worked out once per APU cycle, which is plenty to
+	// average into samples, and saves a lot of time
+	if a.oddCycle {
+		a.mix = a.Mix()
+	}
+	a.sampleSum += a.mix
 	a.sampleCount++
 
 	a.sampleCycles--
