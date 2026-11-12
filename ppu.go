@@ -37,6 +37,10 @@ type PPU struct {
 	cartridge *cartridge // the mapper's memory, for reading
 	// the mapper, if it watches the PPU's address bus
 	busWatcher ppuBusWatcher
+
+	// headless skips drawing pixels into the frame buffer, but the PPU
+	// still works out whether they're opaque, for sprite 0 hits
+	headless bool
 }
 
 // ppuState is everything about the PPU that changes as it runs, including
@@ -507,6 +511,9 @@ func (p *PPU) renderPixel(rendering bool) {
 	x := p.Dot - 1
 
 	if !rendering {
+		if p.headless {
+			return
+		}
 		// The backdrop color, unless v points into the palette, in which
 		// case the PPU shows that color
 		address := uint16(0x3F00)
@@ -533,6 +540,9 @@ func (p *PPU) renderPixel(rendering bool) {
 	// pixel. It never happens at x=255.
 	if bgOpaque && spOpaque && sprite&spriteZero != 0 && x != 255 {
 		p.status |= statusSprite0Hit
+	}
+	if p.headless {
+		return
 	}
 
 	var address uint16

@@ -35,11 +35,21 @@ func BenchmarkGames(b *testing.B) {
 				console.StepFrame()
 			}
 
-			b.ResetTimer()
-			for frame := 0; frame < b.N; frame++ {
-				console.SetButtons(1, stateTestInput(frame))
-				console.StepFrame()
-			}
+			b.Run("drawing", func(b *testing.B) {
+				for frame := 0; frame < b.N; frame++ {
+					console.SetButtons(1, stateTestInput(frame))
+					console.StepFrame()
+				}
+			})
+			// how netplay runs frames again after a rollback
+			b.Run("headless", func(b *testing.B) {
+				console.SetHeadless(true)
+				defer console.SetHeadless(false)
+				for frame := 0; frame < b.N; frame++ {
+					console.SetButtons(1, stateTestInput(frame))
+					console.StepFrame()
+				}
+			})
 		})
 	}
 }

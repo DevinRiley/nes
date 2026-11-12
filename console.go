@@ -83,6 +83,15 @@ func (c *Console) SetAudioOutput(sampleRate float64, output func(sample float32)
 	c.APU.SetSampleRate(sampleRate)
 }
 
+// SetHeadless turns drawing frames and making audio off or back on. With
+// it on, the console runs exactly the same, but faster, for running frames
+// nobody will see or hear, like netplay does when it runs frames again
+// after correcting a guess about the other player's input.
+func (c *Console) SetHeadless(headless bool) {
+	c.PPU.headless = headless
+	c.APU.headless = headless
+}
+
 // Step runs one CPU instruction, and an interrupt if one is pending.
 func (c *Console) Step() {
 	c.CPU.Step()

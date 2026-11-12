@@ -21,9 +21,10 @@ type APU struct {
 	StartDMA func(address uint16)
 
 	// Output receives audio samples at SampleRate. Samples are not generated
-	// when Output is nil.
+	// when Output is nil, or the APU is headless.
 	Output     func(sample float32)
 	SampleRate float64
+	headless   bool
 
 	// Turning the APU's output into samples. This isn't part of apuState,
 	// since it doesn't affect the emulation, and restoring it when a state
@@ -178,7 +179,7 @@ func (a *APU) Step() {
 		a.StartDMA(a.dmc.address)
 	}
 
-	if a.Output != nil {
+	if a.Output != nil && !a.headless {
 		a.generateSample()
 	}
 }
