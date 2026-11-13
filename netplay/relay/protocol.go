@@ -8,6 +8,10 @@
 // the server starts the game, then forwards the binary messages each sends
 // to the other. Before that, the server sends text messages, as JSON
 // encoded messages.
+//
+// Like two people playing one console, the player who joins doesn't need
+// their own copy of the game: if they join without one, the host lends
+// them theirs, which is sent in chunks before the game starts.
 package relay
 
 // message is what the server sends players before their packets.
@@ -15,5 +19,15 @@ type message struct {
 	Room   string `json:"room,omitempty"`
 	Player int    `json:"player"`
 	Start  bool   `json:"start,omitempty"`
+	Lend   bool   `json:"lend,omitempty"` // the host has to lend their ROM
 	Error  string `json:"error,omitempty"`
 }
+
+// A lent ROM is sent in binary messages of up to romChunkSize bytes, each
+// with a header: 'R', then the ROM's size, the chunk's offset, and a CRC-32
+// of the whole ROM, all 4 bytes, little endian.
+const (
+	romChunkSize   = 32 * 1024
+	romChunkHeader = 13
+	maxROMSize     = 4 * 1024 * 1024
+)

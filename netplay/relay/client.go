@@ -2,9 +2,11 @@ package relay
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"net/url"
 	"sync"
 
@@ -19,11 +21,12 @@ type Conn struct {
 	// Player is 0 for player 1, the player who created the room, or 1
 	Player int
 
-	conn     *websocket.Conn
-	ctx      context.Context
-	cancel   context.CancelFunc
-	incoming chan []byte
-	outgoing chan []byte
+	conn      *websocket.Conn
+	borrowing bool // this player is borrowing the host's ROM
+	ctx       context.Context
+	cancel    context.CancelFunc
+	incoming  chan []byte
+	outgoing  chan []byte
 
 	mu  sync.Mutex
 	err error
@@ -31,15 +34,18 @@ type Conn struct {
 
 // Connect connects to the relay server at serverURL, a ws:// or wss://
 // URL, for a game identified by a checksum. With an empty room, it creates
-// a room for the other player to join; otherwise it joins that room. It
-// returns once the server has put the player in the room.
+// a room for the other player to join; otherwise it joins that room, and
+// with a game of 0, borrows the host's ROM. It returns once the server has
+// put the player in the room.
 func Connect(ctx context.Context, serverURL, room string, game uint32) (*Conn, error) {
 	u, err := url.Parse(serverURL)
 	if err != nil {
 		return nil, err
 	}
 	query := u.Query()
-	query.Set("game", fmt.Sprintf("%08x", game))
+	if game != 0 {
+		query.Set("game", fmt.Sprintf("%08x", game))
+	}
 	if room != "" {
 		query.Set("room", room)
 	}
@@ -49,6 +55,7 @@ func Connect(ctx context.Context, serverURL, room string, game uint32) (*Conn, e
 	if err != nil {
 		return nil, fmt.Errorf("connecting to the netplay server: %w", err)
 	}
+	conn.SetReadLimit(romChunkSize + romChunkHeader)
 
 	m, err := receiveMessage(ctx, conn)
 	if err != nil {
@@ -58,25 +65,98 @@ func Connect(ctx context.Context, serverURL, room string, game uint32) (*Conn, e
 
 	connCtx, cancel := context.WithCancel(context.Background())
 	return &Conn{
-		Room:     m.Room,
-		Player:   m.Player,
-		conn:     conn,
-		ctx:      connCtx,
-		cancel:   cancel,
-		incoming: make(chan []byte, 256),
-		outgoing: make(chan []byte, 64),
+		Room:      m.Room,
+		Player:    m.Player,
+		conn:      conn,
+		borrowing: game == 0,
+		ctx:       connCtx,
+		cancel:    cancel,
+		incoming:  make(chan []byte, 256),
+		outgoing:  make(chan []byte, 64),
 	}, nil
 }
 
 // WaitForStart waits for the other player to join, then starts passing
-// packets.
-func (c *Conn) WaitForStart(ctx context.Context) error {
-	if _, err := receiveMessage(ctx, c.conn); err != nil {
-		return err
+// packets. The host passes their ROM, the contents of the .nes file, to
+// lend it if the other player joined without one; the player borrowing it
+// gets it back.
+func (c *Conn) WaitForStart(ctx context.Context, rom []byte) ([]byte, error) {
+	m, err := receiveMessage(ctx, c.conn)
+	if err != nil {
+		return nil, err
 	}
+	if m.Lend {
+		if err := c.lendROM(ctx, rom); err != nil {
+			return nil, err
+		}
+	}
+	if c.borrowing {
+		if rom, err = c.borrowROM(ctx); err != nil {
+			return nil, err
+		}
+	}
+
 	go c.readPackets()
 	go c.writePackets()
+	return rom, nil
+}
+
+// lendROM sends the ROM to the other player in chunks.
+func (c *Conn) lendROM(ctx context.Context, rom []byte) error {
+	if len(rom) == 0 {
+		return errors.New("the other player needs to borrow a ROM, but there isn't one to lend")
+	}
+	checksum := crc32.ChecksumIEEE(rom)
+	for offset := 0; offset < len(rom); offset += romChunkSize {
+		end := offset + romChunkSize
+		if end > len(rom) {
+			end = len(rom)
+		}
+		chunk := make([]byte, romChunkHeader, romChunkHeader+end-offset)
+		chunk[0] = 'R'
+		binary.LittleEndian.PutUint32(chunk[1:], uint32(len(rom)))
+		binary.LittleEndian.PutUint32(chunk[5:], uint32(offset))
+		binary.LittleEndian.PutUint32(chunk[9:], checksum)
+		chunk = append(chunk, rom[offset:end]...)
+		if err := c.conn.Write(ctx, websocket.MessageBinary, chunk); err != nil {
+			return closeError(err)
+		}
+	}
 	return nil
+}
+
+// borrowROM receives the host's ROM, and checks it arrived intact.
+func (c *Conn) borrowROM(ctx context.Context) ([]byte, error) {
+	var rom []byte
+	var checksum uint32
+	received := 0
+	for rom == nil || received < len(rom) {
+		kind, chunk, err := c.conn.Read(ctx)
+		if err != nil {
+			return nil, closeError(err)
+		}
+		if kind != websocket.MessageBinary || len(chunk) < romChunkHeader || chunk[0] != 'R' {
+			return nil, errors.New("expected the host's ROM")
+		}
+		size := int(binary.LittleEndian.Uint32(chunk[1:]))
+		offset := int(binary.LittleEndian.Uint32(chunk[5:]))
+		data := chunk[romChunkHeader:]
+		if rom == nil {
+			if size == 0 || size > maxROMSize {
+				return nil, fmt.Errorf("the host's ROM is too big: %d bytes", size)
+			}
+			rom = make([]byte, size)
+			checksum = binary.LittleEndian.Uint32(chunk[9:])
+		}
+		if size != len(rom) || offset+len(data) > len(rom) {
+			return nil, errors.New("the host's ROM arrived garbled")
+		}
+		received += copy(rom[offset:], data)
+	}
+	if crc32.ChecksumIEEE(rom) != checksum {
+		return nil, errors.New("the host's ROM arrived garbled")
+	}
+	return rom, nil
 }
 
 // receiveMessage reads the server's next message, and returns its error,

@@ -2,8 +2,8 @@
 
 // Command web runs the emulator in a web page, built as WebAssembly. The
 // page (index.html) lets the player choose a ROM, and how to play: alone,
-// or hosting or joining a netplay game. It passes those to startNES, which
-// this program defines.
+// or hosting or joining a netplay game, where the player joining can borrow
+// the host's ROM. It passes those to startNES, which this program defines.
 //
 // To build it and try it locally, run go run ./cmd/webserver.
 package main
@@ -45,7 +45,7 @@ func main() {
 // choice is what the player chose on the page.
 type choice struct {
 	name string
-	rom  []byte
+	rom  []byte // nil when joining without one, to borrow the host's
 	mode string // "play", "host", or "join"
 	room string
 }
@@ -56,6 +56,27 @@ type game struct {
 }
 
 func setUp(c choice) (game, error) {
+	ctx := context.Background()
+	room := strings.ToUpper(strings.TrimSpace(c.room))
+	if c.mode == "join" && room == "" {
+		return game{}, errors.New("Enter the room code to join")
+	}
+
+	// a player joining without a ROM borrows the host's, once the game
+	// starts
+	var conn *relay.Conn
+	if c.rom == nil {
+		var err error
+		if conn, err = relay.Connect(ctx, relayURL(), room, 0); err != nil {
+			return game{}, err
+		}
+		callPage("showStatus", "Waiting for the host to start the game...")
+		if c.rom, err = conn.WaitForStart(ctx, nil); err != nil {
+			return game{}, err
+		}
+		c.name = "Room " + room
+	}
+
 	rom, err := nes.ParseROM(bytes.NewReader(c.rom))
 	if err != nil {
 		return game{}, err
@@ -65,28 +86,30 @@ func setUp(c choice) (game, error) {
 		return game{}, err
 	}
 	g := game{frontend.Options{Title: c.name, ShowStats: true}, console}
-	if c.mode == "play" {
-		return g, nil
-	}
 
-	room := strings.ToUpper(strings.TrimSpace(c.room))
-	if c.mode == "join" && room == "" {
-		return g, errors.New("Enter the room code to join")
-	}
-	conn, err := relay.Connect(context.Background(), relayURL(), room, console.GameChecksum())
-	if err != nil {
-		return g, err
-	}
-	waiting := "Waiting for the game to start"
-	if room == "" {
-		waiting = "Room " + conn.Room + "\nWaiting for player 2 to join"
-	}
-	g.Netplay = &frontend.Netplay{
-		Start: func() (netplay.Transport, int, error) {
-			return conn, conn.Player, conn.WaitForStart(context.Background())
-		},
-		Waiting:    waiting,
-		InputDelay: inputDelay,
+	switch {
+	case conn != nil:
+		g.Netplay = &frontend.Netplay{
+			Start:      func() (netplay.Transport, int, error) { return conn, conn.Player, nil },
+			InputDelay: inputDelay,
+		}
+	case c.mode == "host" || c.mode == "join":
+		if conn, err = relay.Connect(ctx, relayURL(), room, console.GameChecksum()); err != nil {
+			return g, err
+		}
+		waiting := "Waiting for the game to start"
+		if room == "" {
+			waiting = "Room " + conn.Room + "\nWaiting for player 2 to join"
+		}
+		g.Netplay = &frontend.Netplay{
+			Start: func() (netplay.Transport, int, error) {
+				// lend the ROM, if the other player is borrowing it
+				_, err := conn.WaitForStart(ctx, c.rom)
+				return conn, conn.Player, err
+			},
+			Waiting:    waiting,
+			InputDelay: inputDelay,
+		}
 	}
 	return g, nil
 }
@@ -102,13 +125,16 @@ func relayURL() string {
 }
 
 // waitForChoice defines startNES(name, rom, mode, room) for the page to
-// call with a ROM file's name and contents as a Uint8Array, and how to
-// play, and waits for it.
+// call with a ROM file's name and contents as a Uint8Array, or null to
+// borrow the host's, and how to play, and waits for it.
 func waitForChoice() choice {
 	choices := make(chan choice, 1)
 	start := js.FuncOf(func(this js.Value, args []js.Value) interface{} {
-		rom := make([]byte, args[1].Get("length").Int())
-		js.CopyBytesToGo(rom, args[1])
+		var rom []byte
+		if !args[1].IsNull() {
+			rom = make([]byte, args[1].Get("length").Int())
+			js.CopyBytesToGo(rom, args[1])
+		}
 		choices <- choice{args[0].String(), rom, args[2].String(), args[3].String()}
 		return nil
 	})

@@ -16,7 +16,8 @@ import (
 
 // Handler is the relay server. It handles WebSocket connections from
 // players, with the room code, if they're joining a room, and a checksum
-// of their game as the room and game query parameters.
+// of their game as the room and game query parameters. A player joining
+// without a game borrows the host's.
 type Handler struct {
 	mu    sync.Mutex
 	rooms map[string]*room
@@ -24,6 +25,7 @@ type Handler struct {
 
 type room struct {
 	game    string
+	lend    bool // the player joining is borrowing the host's ROM
 	players [2]*websocket.Conn
 	started chan struct{}
 	done    chan struct{} // closed when a player leaves
@@ -43,8 +45,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.CloseNow()
-	// game packets are tiny, so anything big is a mistake
-	conn.SetReadLimit(4096)
+	// game packets are tiny, but a lent ROM is sent in chunks this big
+	conn.SetReadLimit(romChunkSize + romChunkHeader)
 	ctx := r.Context()
 
 	code, game := r.URL.Query().Get("room"), r.URL.Query().Get("game")
@@ -77,7 +79,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		send(ctx, conn, message{Error: "nobody joined the room"})
 		return
 	}
-	if err := send(ctx, conn, message{Room: code, Player: player, Start: true}); err != nil {
+	start := message{Room: code, Player: player, Start: true, Lend: player == 0 && rm.lend}
+	if err := send(ctx, conn, start); err != nil {
 		return
 	}
 
@@ -106,6 +109,9 @@ func (h *Handler) join(code, game string, conn *websocket.Conn) (*room, int, str
 	defer h.mu.Unlock()
 
 	if code == "" {
+		if game == "" {
+			return nil, 0, "to host a game, you need to choose a ROM"
+		}
 		rm := &room{game: game, started: make(chan struct{}), done: make(chan struct{})}
 		rm.players[0] = conn
 		h.rooms[h.newCode()] = rm
@@ -118,10 +124,11 @@ func (h *Handler) join(code, game string, conn *websocket.Conn) (*room, int, str
 		return nil, 0, "there's no room " + code
 	case rm.players[1] != nil:
 		return nil, 0, "the room is full"
-	case rm.game != game:
+	case game != "" && rm.game != game:
 		return nil, 0, "the other player is playing a different game"
 	}
 	rm.players[1] = conn
+	rm.lend = game == ""
 	return rm, 1, ""
 }
 

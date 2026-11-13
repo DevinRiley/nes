@@ -78,13 +78,16 @@
     color: #f77;
     min-height: 1.5em;
   }
+  #error.status {
+    color: #999;
+  }
 </style>
 </head>
 <body>
 <div id="picker">
   <h1>NES</h1>
   <label id="choose" class="loading">Loading...<input type="file" id="file" accept=".nes" disabled></label>
-  <p id="rom">or drop a <code>.nes</code> file here</p>
+  <p id="rom">or drop a <code>.nes</code> file here. To join a game, you can borrow the host's.</p>
   <div class="row">
     <button id="play" disabled>Play</button>
     <button id="host" class="secondary" disabled>Host a game</button>
@@ -105,18 +108,27 @@
 
   function showError(message) {
     picker.hidden = false;
-    document.getElementById("error").textContent = message;
+    const error = document.getElementById("error");
+    error.textContent = message;
+    error.className = "";
     enableButtons();
+  }
+
+  function showStatus(message) {
+    const error = document.getElementById("error");
+    error.textContent = message;
+    error.className = "status";
   }
 
   function hidePicker() {
     picker.hidden = true;
   }
 
+  // Playing and hosting need a ROM; joining can borrow the host's
   function enableButtons() {
-    for (const button of buttons) {
-      button.disabled = !(ready && rom);
-    }
+    buttons[0].disabled = !(ready && rom);
+    buttons[1].disabled = !(ready && rom);
+    buttons[2].disabled = !ready;
   }
 
   async function chooseROM(file) {
@@ -130,8 +142,8 @@
     for (const button of buttons) {
       button.disabled = true;
     }
-    document.getElementById("error").textContent = mode == "play" ? "" : "Connecting...";
-    startNES(rom.name, rom.data, mode, document.getElementById("room").value);
+    showStatus(mode == "play" ? "" : "Connecting...");
+    startNES(rom ? rom.name : "", rom ? rom.data : null, mode, document.getElementById("room").value);
   }
 
   buttons[0].addEventListener("click", () => start("play"));

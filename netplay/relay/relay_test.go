@@ -1,3 +1,5 @@
+//go:build !js
+
 package relay
 
 import (
@@ -43,7 +45,10 @@ func connectBoth(t *testing.T, url string) (*Conn, *Conn) {
 	started := make(chan error, 2)
 	for _, c := range []*Conn{host, guest} {
 		c := c
-		go func() { started <- c.WaitForStart(ctx) }()
+		go func() {
+			_, err := c.WaitForStart(ctx, nil)
+			started <- err
+		}()
 	}
 	for i := 0; i < 2; i++ {
 		if err := <-started; err != nil {
@@ -86,12 +91,59 @@ func TestPlayersExchangePackets(t *testing.T) {
 	}
 }
 
+func TestBorrowingTheHostsROM(t *testing.T) {
+	url := newServer(t)
+	ctx := testContext(t)
+
+	// a ROM bigger than a chunk
+	rom := make([]byte, 3*romChunkSize+123)
+	for i := range rom {
+		rom[i] = byte(i * 7)
+	}
+
+	host, err := Connect(ctx, url, "", 1234)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	guest, err := Connect(ctx, url, host.Room, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer guest.Close()
+
+	hostErr := make(chan error, 1)
+	go func() {
+		_, err := host.WaitForStart(ctx, rom)
+		hostErr <- err
+	}()
+	borrowed, err := guest.WaitForStart(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-hostErr; err != nil {
+		t.Fatal(err)
+	}
+	if string(borrowed) != string(rom) {
+		t.Fatal("the guest should get a copy of the host's ROM")
+	}
+
+	// then packets flow as usual
+	host.Send([]byte("hello"))
+	if packet := receive(t, guest); string(packet) != "hello" {
+		t.Errorf("expected hello, got %q", packet)
+	}
+}
+
 func TestJoiningErrors(t *testing.T) {
 	url := newServer(t)
 	ctx := testContext(t)
 
 	if _, err := Connect(ctx, url, "ZZZZ", 1234); err == nil || !strings.Contains(err.Error(), "no room") {
 		t.Error("joining a room that doesn't exist should fail, got", err)
+	}
+	if _, err := Connect(ctx, url, "", 0); err == nil || !strings.Contains(err.Error(), "choose a ROM") {
+		t.Error("hosting without a game should fail, got", err)
 	}
 
 	host, err := Connect(ctx, url, "", 1234)
