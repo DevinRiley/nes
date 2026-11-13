@@ -59,6 +59,14 @@
   input[type=file] {
     display: none;
   }
+  select {
+    padding: 0.6rem;
+    border: 1px solid #555;
+    border-radius: 6px;
+    background: #222;
+    color: white;
+    font: inherit;
+  }
   input[type=text] {
     width: 5em;
     padding: 0.6rem;
@@ -91,6 +99,13 @@
   <div class="row">
     <button id="play" disabled>Play</button>
     <button id="host" class="secondary" disabled>Host a game</button>
+    <select id="delay" aria-label="Input delay" title="Frames of input delay, which gives the other player's input time to arrive. More means fewer corrections, but slower controls.">
+      <option value="1">1 frame delay</option>
+      <option value="2">2 frame delay</option>
+      <option value="3" selected>3 frame delay</option>
+      <option value="4">4 frame delay</option>
+      <option value="5">5 frame delay</option>
+    </select>
     <input type="text" id="room" maxlength="4" placeholder="Code" aria-label="Room code">
     <button id="join" class="secondary" disabled>Join</button>
   </div>
@@ -143,7 +158,8 @@
       button.disabled = true;
     }
     showStatus(mode == "play" ? "" : "Connecting...");
-    startNES(rom ? rom.name : "", rom ? rom.data : null, mode, document.getElementById("room").value);
+    startNES(rom ? rom.name : "", rom ? rom.data : null, mode, document.getElementById("room").value,
+      Number(document.getElementById("delay").value));
   }
 
   buttons[0].addEventListener("click", () => start("play"));

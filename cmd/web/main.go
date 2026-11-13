@@ -22,9 +22,6 @@ import (
 	"github.com/DevinRiley/nes/netplay/relay"
 )
 
-// how many frames later inputs are applied in netplay
-const inputDelay = 2
-
 func main() {
 	for {
 		choice := waitForChoice()
@@ -44,10 +41,11 @@ func main() {
 
 // choice is what the player chose on the page.
 type choice struct {
-	name string
-	rom  []byte // nil when joining without one, to borrow the host's
-	mode string // "play", "host", or "join"
-	room string
+	name       string
+	rom        []byte // nil when joining without one, to borrow the host's
+	mode       string // "play", "host", or "join"
+	room       string
+	inputDelay int // the netplay input delay, when hosting
 }
 
 type game struct {
@@ -67,7 +65,7 @@ func setUp(c choice) (game, error) {
 	var conn *relay.Conn
 	if c.rom == nil {
 		var err error
-		if conn, err = relay.Connect(ctx, relayURL(), room, 0); err != nil {
+		if conn, err = relay.Connect(ctx, relayURL(), relay.Options{Room: room}); err != nil {
 			return game{}, err
 		}
 		callPage("showStatus", "Waiting for the host to start the game...")
@@ -90,11 +88,11 @@ func setUp(c choice) (game, error) {
 	switch {
 	case conn != nil:
 		g.Netplay = &frontend.Netplay{
-			Start:      func() (netplay.Transport, int, error) { return conn, conn.Player, nil },
-			InputDelay: inputDelay,
+			Start: func() (netplay.Transport, netplay.Options, error) { return conn, sessionOptions(conn), nil },
 		}
 	case c.mode == "host" || c.mode == "join":
-		if conn, err = relay.Connect(ctx, relayURL(), room, console.GameChecksum()); err != nil {
+		options := relay.Options{Room: room, Game: console.GameChecksum(), InputDelay: c.inputDelay}
+		if conn, err = relay.Connect(ctx, relayURL(), options); err != nil {
 			return g, err
 		}
 		waiting := "Waiting for the game to start"
@@ -102,16 +100,21 @@ func setUp(c choice) (game, error) {
 			waiting = "Room " + conn.Room + "\nWaiting for player 2 to join"
 		}
 		g.Netplay = &frontend.Netplay{
-			Start: func() (netplay.Transport, int, error) {
+			Start: func() (netplay.Transport, netplay.Options, error) {
 				// lend the ROM, if the other player is borrowing it
 				_, err := conn.WaitForStart(ctx, c.rom)
-				return conn, conn.Player, err
+				return conn, sessionOptions(conn), err
 			},
-			Waiting:    waiting,
-			InputDelay: inputDelay,
+			Waiting: waiting,
 		}
 	}
 	return g, nil
+}
+
+// sessionOptions are the netplay options for a game that's started on a
+// relay.
+func sessionOptions(conn *relay.Conn) netplay.Options {
+	return netplay.Options{Player: conn.Player, InputDelay: conn.InputDelay}
 }
 
 // relayURL is the relay on the server the page came from.
@@ -124,9 +127,9 @@ func relayURL() string {
 	return scheme + location.Get("host").String() + "/relay"
 }
 
-// waitForChoice defines startNES(name, rom, mode, room) for the page to
-// call with a ROM file's name and contents as a Uint8Array, or null to
-// borrow the host's, and how to play, and waits for it.
+// waitForChoice defines startNES(name, rom, mode, room, inputDelay) for
+// the page to call with a ROM file's name and contents as a Uint8Array, or
+// null to borrow the host's, and how to play, and waits for it.
 func waitForChoice() choice {
 	choices := make(chan choice, 1)
 	start := js.FuncOf(func(this js.Value, args []js.Value) interface{} {
@@ -135,7 +138,7 @@ func waitForChoice() choice {
 			rom = make([]byte, args[1].Get("length").Int())
 			js.CopyBytesToGo(rom, args[1])
 		}
-		choices <- choice{args[0].String(), rom, args[2].String(), args[3].String()}
+		choices <- choice{args[0].String(), rom, args[2].String(), args[3].String(), args[4].Int()}
 		return nil
 	})
 	js.Global().Set("startNES", start)

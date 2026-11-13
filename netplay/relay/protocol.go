@@ -21,7 +21,14 @@ type message struct {
 	Start  bool   `json:"start,omitempty"`
 	Lend   bool   `json:"lend,omitempty"` // the host has to lend their ROM
 	Error  string `json:"error,omitempty"`
+
+	// InputDelay is the host's choice of netplay input delay, which both
+	// players have to use
+	InputDelay int `json:"inputDelay"`
 }
+
+// The most frames of input delay a host can choose
+const maxInputDelay = 8
 
 // A lent ROM is sent in binary messages of up to romChunkSize bytes, each
 // with a header: 'R', then the ROM's size, the chunk's offset, and a CRC-32

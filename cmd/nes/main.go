@@ -30,7 +30,7 @@ func main() {
 	host := flag.Bool("host", false, "host a netplay game, and print the room code for the other player")
 	join := flag.String("join", "", "join a netplay game with its room code; without a ROM, borrow the host's")
 	server := flag.String("server", "ws://localhost:8080/relay", "the netplay relay server")
-	delay := flag.Int("delay", 2, "frames of netplay input delay; both players need the same")
+	delay := flag.Int("delay", 3, "frames of netplay input delay, when hosting; the player joining uses the host's")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: nes [-overscan] [-host] <rom.nes>")
 		fmt.Fprintln(os.Stderr, "       nes [-overscan] -join code [rom.nes]")
@@ -50,7 +50,7 @@ func main() {
 	var conn *relay.Conn
 	var err error
 	if borrowing {
-		conn, err = relay.Connect(ctx, *server, room, 0)
+		conn, err = relay.Connect(ctx, *server, relay.Options{Room: room})
 		check(err)
 		fmt.Println("waiting for the game to start, to borrow the host's ROM")
 		data, err = conn.WaitForStart(ctx, nil)
@@ -71,11 +71,10 @@ func main() {
 	switch {
 	case borrowing:
 		options.Netplay = &frontend.Netplay{
-			Start:      func() (netplay.Transport, int, error) { return conn, conn.Player, nil },
-			InputDelay: *delay,
+			Start: func() (netplay.Transport, netplay.Options, error) { return conn, sessionOptions(conn), nil },
 		}
 	case *host || room != "":
-		conn, err = relay.Connect(ctx, *server, room, console.GameChecksum())
+		conn, err = relay.Connect(ctx, *server, relay.Options{Room: room, Game: console.GameChecksum(), InputDelay: *delay})
 		check(err)
 		waiting := "Waiting for the game to start"
 		if room == "" {
@@ -83,13 +82,12 @@ func main() {
 			waiting = "Room " + conn.Room + "\nWaiting for player 2 to join"
 		}
 		options.Netplay = &frontend.Netplay{
-			Start: func() (netplay.Transport, int, error) {
+			Start: func() (netplay.Transport, netplay.Options, error) {
 				// lend the ROM, if the other player is borrowing it
 				_, err := conn.WaitForStart(ctx, data)
-				return conn, conn.Player, err
+				return conn, sessionOptions(conn), err
 			},
-			Waiting:    waiting,
-			InputDelay: *delay,
+			Waiting: waiting,
 		}
 	default:
 		// the state is saved next to the ROM, with the extension .state
@@ -100,6 +98,12 @@ func main() {
 	}
 
 	check(frontend.Run(console, options))
+}
+
+// sessionOptions are the netplay options for a game that's started on a
+// relay.
+func sessionOptions(conn *relay.Conn) netplay.Options {
+	return netplay.Options{Player: conn.Player, InputDelay: conn.InputDelay}
 }
 
 // check exits with the error, if there is one.

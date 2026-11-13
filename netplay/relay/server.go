@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"math/big"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -15,21 +16,23 @@ import (
 )
 
 // Handler is the relay server. It handles WebSocket connections from
-// players, with the room code, if they're joining a room, and a checksum
-// of their game as the room and game query parameters. A player joining
-// without a game borrows the host's.
+// players, with the room code, if they're joining a room, a checksum of
+// their game, and for the host, the input delay to use, as the room, game,
+// and delay query parameters. A player joining without a game borrows the
+// host's.
 type Handler struct {
 	mu    sync.Mutex
 	rooms map[string]*room
 }
 
 type room struct {
-	game    string
-	lend    bool // the player joining is borrowing the host's ROM
-	players [2]*websocket.Conn
-	started chan struct{}
-	done    chan struct{} // closed when a player leaves
-	once    sync.Once
+	game       string
+	inputDelay int
+	lend       bool // the player joining is borrowing the host's ROM
+	players    [2]*websocket.Conn
+	started    chan struct{}
+	done       chan struct{} // closed when a player leaves
+	once       sync.Once
 }
 
 // the most a player waits in a room for the other one
@@ -49,8 +52,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(romChunkSize + romChunkHeader)
 	ctx := r.Context()
 
-	code, game := r.URL.Query().Get("room"), r.URL.Query().Get("game")
-	rm, player, errMessage := h.join(code, game, conn)
+	query := r.URL.Query()
+	code, game := query.Get("room"), query.Get("game")
+	inputDelay, err := strconv.Atoi(query.Get("delay"))
+	if err != nil || inputDelay < 0 || inputDelay > maxInputDelay {
+		inputDelay = 2
+	}
+	rm, player, errMessage := h.join(code, game, inputDelay, conn)
 	if errMessage != "" {
 		send(ctx, conn, message{Error: errMessage})
 		conn.Close(websocket.StatusPolicyViolation, errMessage)
@@ -79,7 +87,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		send(ctx, conn, message{Error: "nobody joined the room"})
 		return
 	}
-	start := message{Room: code, Player: player, Start: true, Lend: player == 0 && rm.lend}
+	start := message{Room: code, Player: player, Start: true, Lend: player == 0 && rm.lend, InputDelay: rm.inputDelay}
 	if err := send(ctx, conn, start); err != nil {
 		return
 	}
@@ -104,7 +112,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // join puts a player in a room: a new one if code is empty, or the one
 // with that code. It returns the room and which player they are, or why
 // they can't join.
-func (h *Handler) join(code, game string, conn *websocket.Conn) (*room, int, string) {
+func (h *Handler) join(code, game string, inputDelay int, conn *websocket.Conn) (*room, int, string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -112,7 +120,7 @@ func (h *Handler) join(code, game string, conn *websocket.Conn) (*room, int, str
 		if game == "" {
 			return nil, 0, "to host a game, you need to choose a ROM"
 		}
-		rm := &room{game: game, started: make(chan struct{}), done: make(chan struct{})}
+		rm := &room{game: game, inputDelay: inputDelay, started: make(chan struct{}), done: make(chan struct{})}
 		rm.players[0] = conn
 		h.rooms[h.newCode()] = rm
 		return rm, 0, ""

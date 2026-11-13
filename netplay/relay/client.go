@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"net/url"
+	"strconv"
 	"sync"
 
 	"github.com/coder/websocket"
@@ -20,6 +21,9 @@ type Conn struct {
 	Room string
 	// Player is 0 for player 1, the player who created the room, or 1
 	Player int
+	// InputDelay is the netplay input delay the host chose, once the game
+	// has started
+	InputDelay int
 
 	conn      *websocket.Conn
 	borrowing bool // this player is borrowing the host's ROM
@@ -32,22 +36,36 @@ type Conn struct {
 	err error
 }
 
+// Options are what a player connects to a relay with.
+type Options struct {
+	// Room is the code of the room to join, or empty to create one
+	Room string
+
+	// Game identifies the game, from a checksum of the ROM. A player
+	// joining with 0 borrows the host's ROM.
+	Game uint32
+
+	// InputDelay is the netplay input delay for both players, up to 8
+	// frames, which the host chooses
+	InputDelay int
+}
+
 // Connect connects to the relay server at serverURL, a ws:// or wss://
-// URL, for a game identified by a checksum. With an empty room, it creates
-// a room for the other player to join; otherwise it joins that room, and
-// with a game of 0, borrows the host's ROM. It returns once the server has
-// put the player in the room.
-func Connect(ctx context.Context, serverURL, room string, game uint32) (*Conn, error) {
+// URL, and creates or joins a room. It returns once the server has put the
+// player in the room.
+func Connect(ctx context.Context, serverURL string, options Options) (*Conn, error) {
 	u, err := url.Parse(serverURL)
 	if err != nil {
 		return nil, err
 	}
 	query := u.Query()
-	if game != 0 {
-		query.Set("game", fmt.Sprintf("%08x", game))
+	if options.Game != 0 {
+		query.Set("game", fmt.Sprintf("%08x", options.Game))
 	}
-	if room != "" {
-		query.Set("room", room)
+	if options.Room != "" {
+		query.Set("room", options.Room)
+	} else {
+		query.Set("delay", strconv.Itoa(options.InputDelay))
 	}
 	u.RawQuery = query.Encode()
 
@@ -68,7 +86,7 @@ func Connect(ctx context.Context, serverURL, room string, game uint32) (*Conn, e
 		Room:      m.Room,
 		Player:    m.Player,
 		conn:      conn,
-		borrowing: game == 0,
+		borrowing: options.Game == 0,
 		ctx:       connCtx,
 		cancel:    cancel,
 		incoming:  make(chan []byte, 256),
@@ -85,6 +103,7 @@ func (c *Conn) WaitForStart(ctx context.Context, rom []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.InputDelay = m.InputDelay
 	if m.Lend {
 		if err := c.lendROM(ctx, rom); err != nil {
 			return nil, err

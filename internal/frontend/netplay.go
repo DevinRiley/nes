@@ -11,28 +11,25 @@ import (
 // Netplay plays a two player game over the network.
 type Netplay struct {
 	// Start waits for the other player, and returns the connection to
-	// them, and which player this is: 0 for player 1, or 1 for player 2.
-	// It's called in the background, and until it returns, the window
-	// shows Waiting.
-	Start   func() (netplay.Transport, int, error)
+	// them, and the session's options, like which player this is, which
+	// both players have to agree on. It's called in the background, and
+	// until it returns, the window shows Waiting.
+	Start   func() (netplay.Transport, netplay.Options, error)
 	Waiting string
-
-	// InputDelay is how many frames later inputs are applied. Both players
-	// have to use the same delay.
-	InputDelay int
 }
 
 // match is a netplay game in progress, or waiting to start.
 type match struct {
-	options Netplay
-	started chan startResult
-	session *netplay.Session
-	err     error
+	options    Netplay
+	started    chan startResult
+	session    *netplay.Session
+	inputDelay int
+	err        error
 }
 
 type startResult struct {
 	transport netplay.Transport
-	player    int
+	options   netplay.Options
 	err       error
 }
 
@@ -40,8 +37,8 @@ func (g *Game) startMatch(options Netplay) {
 	m := &match{options: options, started: make(chan startResult, 1)}
 	g.match = m
 	go func() {
-		transport, player, err := options.Start()
-		m.started <- startResult{transport, player, err}
+		transport, sessionOptions, err := options.Start()
+		m.started <- startResult{transport, sessionOptions, err}
 	}()
 }
 
@@ -56,8 +53,8 @@ func (g *Game) runMatchFrames() int {
 				m.err = result.err
 				break
 			}
-			options := netplay.Options{Player: result.player, InputDelay: m.options.InputDelay}
-			m.session = netplay.NewSession(netgame.New(g.console), result.transport, options)
+			m.inputDelay = result.options.InputDelay
+			m.session = netplay.NewSession(netgame.New(g.console), result.transport, result.options)
 		default:
 		}
 	}
@@ -93,9 +90,13 @@ func (g *Game) matchStatus() string {
 	case m.session == nil:
 		return m.options.Waiting
 	case g.options.ShowStats:
-		s := m.session.Stats()
-		return fmt.Sprintf("frame %d\nrollbacks %d (last %d frames)\nwaits %d, skips %d",
-			s.Frame, s.Rollbacks, s.LastRollback, s.Waits, s.Skips)
+		s := g.stats.shown
+		perRollback := 0.0
+		if s.rollbacks > 0 {
+			perRollback = float64(s.rolledBackFrames) / float64(s.rollbacks)
+		}
+		return fmt.Sprintf("netplay: input delay %d, frame %d\nrollbacks %d/s, %.1f frames each\nwaits %d/s, skips %d/s",
+			m.inputDelay, m.session.Stats().Frame, s.rollbacks, perRollback, s.waits, s.skips)
 	}
 	return ""
 }

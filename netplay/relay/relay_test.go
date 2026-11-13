@@ -27,14 +27,14 @@ func testContext(t *testing.T) context.Context {
 // connectBoth creates a room and joins it, and waits for the game to start.
 func connectBoth(t *testing.T, url string) (*Conn, *Conn) {
 	ctx := testContext(t)
-	host, err := Connect(ctx, url, "", 1234)
+	host, err := Connect(ctx, url, Options{Game: 1234, InputDelay: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(host.Room) != 4 || host.Player != 0 {
 		t.Fatalf("expected a 4 letter room and player 0, got %q and %d", host.Room, host.Player)
 	}
-	guest, err := Connect(ctx, url, host.Room, 1234)
+	guest, err := Connect(ctx, url, Options{Room: host.Room, Game: 1234})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,6 +54,9 @@ func connectBoth(t *testing.T, url string) (*Conn, *Conn) {
 		if err := <-started; err != nil {
 			t.Fatal(err)
 		}
+	}
+	if host.InputDelay != 3 || guest.InputDelay != 3 {
+		t.Errorf("both players should use the host's input delay, got %d and %d", host.InputDelay, guest.InputDelay)
 	}
 	return host, guest
 }
@@ -101,12 +104,12 @@ func TestBorrowingTheHostsROM(t *testing.T) {
 		rom[i] = byte(i * 7)
 	}
 
-	host, err := Connect(ctx, url, "", 1234)
+	host, err := Connect(ctx, url, Options{Game: 1234, InputDelay: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer host.Close()
-	guest, err := Connect(ctx, url, host.Room, 0)
+	guest, err := Connect(ctx, url, Options{Room: host.Room, Game: 0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,28 +142,28 @@ func TestJoiningErrors(t *testing.T) {
 	url := newServer(t)
 	ctx := testContext(t)
 
-	if _, err := Connect(ctx, url, "ZZZZ", 1234); err == nil || !strings.Contains(err.Error(), "no room") {
+	if _, err := Connect(ctx, url, Options{Room: "ZZZZ", Game: 1234}); err == nil || !strings.Contains(err.Error(), "no room") {
 		t.Error("joining a room that doesn't exist should fail, got", err)
 	}
-	if _, err := Connect(ctx, url, "", 0); err == nil || !strings.Contains(err.Error(), "choose a ROM") {
+	if _, err := Connect(ctx, url, Options{Game: 0, InputDelay: 3}); err == nil || !strings.Contains(err.Error(), "choose a ROM") {
 		t.Error("hosting without a game should fail, got", err)
 	}
 
-	host, err := Connect(ctx, url, "", 1234)
+	host, err := Connect(ctx, url, Options{Game: 1234, InputDelay: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer host.Close()
-	if _, err := Connect(ctx, url, host.Room, 5678); err == nil || !strings.Contains(err.Error(), "different game") {
+	if _, err := Connect(ctx, url, Options{Room: host.Room, Game: 5678}); err == nil || !strings.Contains(err.Error(), "different game") {
 		t.Error("joining with a different game should fail, got", err)
 	}
 
-	guest, err := Connect(ctx, url, host.Room, 1234)
+	guest, err := Connect(ctx, url, Options{Room: host.Room, Game: 1234})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer guest.Close()
-	if _, err := Connect(ctx, url, host.Room, 1234); err == nil || !strings.Contains(err.Error(), "full") {
+	if _, err := Connect(ctx, url, Options{Room: host.Room, Game: 1234}); err == nil || !strings.Contains(err.Error(), "full") {
 		t.Error("joining a full room should fail, got", err)
 	}
 }

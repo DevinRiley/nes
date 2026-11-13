@@ -35,9 +35,10 @@ func TestNetplayMatch(t *testing.T) {
 	for i := range games {
 		player, end := i, ends[i]
 		games[i] = newGame(newTestConsole(t), Options{Netplay: &Netplay{
-			Start:      func() (netplay.Transport, int, error) { return end, player, nil },
-			Waiting:    "waiting",
-			InputDelay: 2,
+			Start: func() (netplay.Transport, netplay.Options, error) {
+				return end, netplay.Options{Player: player, InputDelay: 2}, nil
+			},
+			Waiting: "waiting",
 		}})
 	}
 
