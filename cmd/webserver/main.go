@@ -1,5 +1,6 @@
-// Command webserver builds the emulator for the web and serves it, to try
-// it in a browser. Run it from the repository's root:
+// Command webserver builds the emulator for the web and serves it, along
+// with the netplay relay at /relay, to try it in a browser. Run it from
+// the repository's root:
 //
 //	go run ./cmd/webserver
 //
@@ -17,6 +18,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/DevinRiley/nes/netplay/relay"
 )
 
 func main() {
@@ -40,8 +43,11 @@ func main() {
 		return
 	}
 
-	fmt.Printf("serving the emulator at http://%s\n", *addr)
-	log.Fatal(http.ListenAndServe(*addr, http.FileServer(http.Dir(dir))))
+	mux := http.NewServeMux()
+	mux.Handle("/", http.FileServer(http.Dir(dir)))
+	mux.Handle("/relay", relay.NewHandler())
+	fmt.Printf("serving the emulator at http://%s, and the netplay relay at ws://%s/relay\n", *addr, *addr)
+	log.Fatal(http.ListenAndServe(*addr, mux))
 }
 
 // build writes the site to dir: the page, the emulator built as

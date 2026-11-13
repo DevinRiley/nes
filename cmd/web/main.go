@@ -1,67 +1,128 @@
 //go:build js && wasm
 
 // Command web runs the emulator in a web page, built as WebAssembly. The
-// page (index.html) lets the player choose a ROM, and passes it to
-// startNES, which this program defines.
+// page (index.html) lets the player choose a ROM, and how to play: alone,
+// or hosting or joining a netplay game. It passes those to startNES, which
+// this program defines.
 //
 // To build it and try it locally, run go run ./cmd/webserver.
 package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"log"
+	"strings"
 	"syscall/js"
 
 	"github.com/DevinRiley/nes"
 	"github.com/DevinRiley/nes/internal/frontend"
+	"github.com/DevinRiley/nes/netplay"
+	"github.com/DevinRiley/nes/netplay/relay"
 )
 
+// how many frames later inputs are applied in netplay
+const inputDelay = 2
+
 func main() {
-	name, data := waitForROM()
+	for {
+		choice := waitForChoice()
+		options, err := setUp(choice)
+		if err != nil {
+			callPage("showError", err.Error())
+			continue
+		}
 
-	rom, err := nes.ParseROM(bytes.NewReader(data))
-	if err != nil {
-		showError("That doesn't look like a NES ROM: " + err.Error())
+		callPage("hidePicker")
+		if err := frontend.Run(options.console, options.Options); err != nil {
+			log.Println(err)
+		}
 		return
-	}
-	console, err := nes.NewConsole(rom)
-	if err != nil {
-		showError(err.Error())
-		return
-	}
-
-	if err := frontend.Run(console, frontend.Options{Title: name, ShowStats: true}); err != nil {
-		log.Println(err)
 	}
 }
 
-// waitForROM defines startNES(name, bytes) for the page to call with a
-// ROM file's name and contents as a Uint8Array, and waits for it.
-func waitForROM() (string, []byte) {
-	type romFile struct {
-		name string
-		data []byte
-	}
-	roms := make(chan romFile, 1)
+// choice is what the player chose on the page.
+type choice struct {
+	name string
+	rom  []byte
+	mode string // "play", "host", or "join"
+	room string
+}
 
+type game struct {
+	frontend.Options
+	console *nes.Console
+}
+
+func setUp(c choice) (game, error) {
+	rom, err := nes.ParseROM(bytes.NewReader(c.rom))
+	if err != nil {
+		return game{}, err
+	}
+	console, err := nes.NewConsole(rom)
+	if err != nil {
+		return game{}, err
+	}
+	g := game{frontend.Options{Title: c.name, ShowStats: true}, console}
+	if c.mode == "play" {
+		return g, nil
+	}
+
+	room := strings.ToUpper(strings.TrimSpace(c.room))
+	if c.mode == "join" && room == "" {
+		return g, errors.New("Enter the room code to join")
+	}
+	conn, err := relay.Connect(context.Background(), relayURL(), room, console.GameChecksum())
+	if err != nil {
+		return g, err
+	}
+	waiting := "Waiting for the game to start"
+	if room == "" {
+		waiting = "Room " + conn.Room + "\nWaiting for player 2 to join"
+	}
+	g.Netplay = &frontend.Netplay{
+		Start: func() (netplay.Transport, int, error) {
+			return conn, conn.Player, conn.WaitForStart(context.Background())
+		},
+		Waiting:    waiting,
+		InputDelay: inputDelay,
+	}
+	return g, nil
+}
+
+// relayURL is the relay on the server the page came from.
+func relayURL() string {
+	location := js.Global().Get("location")
+	scheme := "ws://"
+	if location.Get("protocol").String() == "https:" {
+		scheme = "wss://"
+	}
+	return scheme + location.Get("host").String() + "/relay"
+}
+
+// waitForChoice defines startNES(name, rom, mode, room) for the page to
+// call with a ROM file's name and contents as a Uint8Array, and how to
+// play, and waits for it.
+func waitForChoice() choice {
+	choices := make(chan choice, 1)
 	start := js.FuncOf(func(this js.Value, args []js.Value) interface{} {
-		data := make([]byte, args[1].Get("length").Int())
-		js.CopyBytesToGo(data, args[1])
-		roms <- romFile{args[0].String(), data}
+		rom := make([]byte, args[1].Get("length").Int())
+		js.CopyBytesToGo(rom, args[1])
+		choices <- choice{args[0].String(), rom, args[2].String(), args[3].String()}
 		return nil
 	})
 	js.Global().Set("startNES", start)
 
-	rom := <-roms
+	c := <-choices
 	js.Global().Delete("startNES")
 	start.Release()
-	return rom.name, rom.data
+	return c
 }
 
-// showError shows a message on the page with its showError function.
-func showError(message string) {
-	log.Println(message)
-	if show := js.Global().Get("showError"); show.Type() == js.TypeFunction {
-		show.Invoke(message)
+// callPage calls one of the page's functions, if it has it.
+func callPage(name string, args ...interface{}) {
+	if f := js.Global().Get(name); f.Type() == js.TypeFunction {
+		f.Invoke(args...)
 	}
 }

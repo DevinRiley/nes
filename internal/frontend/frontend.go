@@ -49,6 +49,9 @@ type Game struct {
 
 	options Options
 	stats   stats
+
+	buttons byte   // the buttons held on the keyboard
+	match   *match // the netplay game, if there is one
 }
 
 // Options are the settings for Run.
@@ -64,9 +67,13 @@ type Options struct {
 	ShowStats bool
 
 	// SaveState and LoadState, if they're set, are called when F5 and F9
-	// are pressed
+	// are pressed, except during netplay, where they would make the
+	// players' games differ
 	SaveState func() error
 	LoadState func() error
+
+	// Netplay, if set, plays a two player game over the network
+	Netplay *Netplay
 }
 
 func (g *Game) Update() error {
@@ -74,25 +81,24 @@ func (g *Game) Update() error {
 		return ebiten.Termination
 	}
 
-	var buttons byte
+	g.buttons = 0
 	for key, button := range keyBindings {
 		if ebiten.IsKeyPressed(key) {
-			buttons |= button
+			g.buttons |= button
 		}
 	}
-	g.console.SetButtons(1, buttons)
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyF3) {
 		g.options.ShowStats = !g.options.ShowStats
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyF5) && g.options.SaveState != nil {
+	if inpututil.IsKeyJustPressed(ebiten.KeyF5) && g.options.SaveState != nil && g.match == nil {
 		if err := g.options.SaveState(); err != nil {
 			log.Println("saving state:", err)
 		} else {
 			log.Println("saved state")
 		}
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyF9) && g.options.LoadState != nil {
+	if inpututil.IsKeyJustPressed(ebiten.KeyF9) && g.options.LoadState != nil && g.match == nil {
 		if err := g.options.LoadState(); err != nil {
 			log.Println("loading state:", err)
 		} else {
@@ -109,6 +115,11 @@ func (g *Game) Update() error {
 // emulator at the NES's real speed (about 60.1 frames per second), instead
 // of the display's 60 updates per second. It returns how many frames ran.
 func (g *Game) runFrames() int {
+	if g.match != nil {
+		return g.runMatchFrames()
+	}
+
+	g.console.SetButtons(1, g.buttons)
 	frames := 0
 	for frames < maxFramesPerUpdate && g.audio.Len() < audioBufferTarget {
 		start := time.Now()
@@ -140,11 +151,16 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.updatePixels()
 	screen.WritePixels(g.pixels)
 
+	var text string
 	if g.options.ShowStats {
 		// a frame has to take less than 16.7ms to keep up
 		ms := float64(g.stats.average.Microseconds()) / 1000
-		ebitenutil.DebugPrint(screen, fmt.Sprintf("%.1f ms/frame\n%.0f fps", ms, ebiten.ActualTPS()))
+		text = fmt.Sprintf("%.1f ms/frame\n%.0f fps\n", ms, ebiten.ActualTPS())
 	}
+	if g.match != nil {
+		text += g.matchStatus()
+	}
+	ebitenutil.DebugPrint(screen, text)
 }
 
 // updatePixels converts the visible lines of the frame to RGBA.
@@ -180,6 +196,9 @@ func newGame(console *nes.Console, options Options) *Game {
 		game.lines = nes.ScreenHeight
 	}
 	game.pixels = make([]byte, nes.ScreenWidth*game.lines*4)
+	if options.Netplay != nil {
+		game.startMatch(*options.Netplay)
+	}
 	return game
 }
 

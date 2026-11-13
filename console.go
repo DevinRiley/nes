@@ -83,6 +83,12 @@ func (c *Console) SetAudioOutput(sampleRate float64, output func(sample float32)
 	c.APU.SetSampleRate(sampleRate)
 }
 
+// GameChecksum identifies the game the console is running, from a checksum
+// of the ROM, so netplay can check both players are running the same one.
+func (c *Console) GameChecksum() uint32 {
+	return c.game
+}
+
 // SetHeadless turns drawing frames and making audio off or back on. With
 // it on, the console runs exactly the same, but faster, for running frames
 // nobody will see or hear, like netplay does when it runs frames again
