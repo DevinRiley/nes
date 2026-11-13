@@ -107,3 +107,37 @@ func TestConsolesPlayingEachOtherAgree(t *testing.T) {
 		})
 	}
 }
+
+// The player who joins is player 2, so their input goes to controller 2,
+// on both players' consoles.
+func TestPlayer2UsesController2(t *testing.T) {
+	l := &link{random: rand.New(rand.NewSource(1))}
+	var consoles [2]*nes.Console
+	var sessions [2]*netplay.Session
+	for i := range sessions {
+		rom, err := nes.LoadROM("../../nestest.nes")
+		if err != nil {
+			t.Fatal(err)
+		}
+		consoles[i], _ = nes.NewConsole(rom)
+		sessions[i] = netplay.NewSession(New(consoles[i]), end{l, i}, netplay.Options{Player: i, InputDelay: 2})
+	}
+
+	// player 1 holds A, player 2 holds right
+	held := [2]byte{nes.ButtonA, nes.ButtonRight}
+	for tick := 0; tick < 60; tick++ {
+		for i, session := range sessions {
+			if _, err := session.Update(held[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		l.tick++
+	}
+
+	for i, console := range consoles {
+		if console.Bus.Controller1.Buttons != nes.ButtonA || console.Bus.Controller2.Buttons != nes.ButtonRight {
+			t.Errorf("player %d's console: expected A on controller 1 and right on controller 2, got %08b and %08b",
+				i+1, console.Bus.Controller1.Buttons, console.Bus.Controller2.Buttons)
+		}
+	}
+}
