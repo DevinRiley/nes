@@ -1,0 +1,174 @@
+//go:build !js
+
+package relay
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"math/big"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+// Handler is the relay server. It handles WebSocket connections from
+// players, with the room code, if they're joining a room, and a checksum
+// of their game as the room and game query parameters.
+type Handler struct {
+	mu    sync.Mutex
+	rooms map[string]*room
+}
+
+type room struct {
+	game    string
+	players [2]*websocket.Conn
+	started chan struct{}
+	done    chan struct{} // closed when a player leaves
+	once    sync.Once
+}
+
+// the most a player waits in a room for the other one
+const waitTimeout = 30 * time.Minute
+
+func NewHandler() *Handler {
+	return &Handler{rooms: map[string]*room{}}
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	// game packets are tiny, so anything big is a mistake
+	conn.SetReadLimit(4096)
+	ctx := r.Context()
+
+	code, game := r.URL.Query().Get("room"), r.URL.Query().Get("game")
+	rm, player, errMessage := h.join(code, game, conn)
+	if errMessage != "" {
+		send(ctx, conn, message{Error: errMessage})
+		conn.Close(websocket.StatusPolicyViolation, errMessage)
+		return
+	}
+	defer h.leave(code, rm, player)
+	if code == "" {
+		code = h.codeOf(rm)
+	}
+
+	if err := send(ctx, conn, message{Room: code, Player: player}); err != nil {
+		return
+	}
+	if player == 1 {
+		close(rm.started)
+	}
+
+	// wait for the other player
+	select {
+	case <-rm.started:
+	case <-rm.done:
+		return
+	case <-ctx.Done():
+		return
+	case <-time.After(waitTimeout):
+		send(ctx, conn, message{Error: "nobody joined the room"})
+		return
+	}
+	if err := send(ctx, conn, message{Room: code, Player: player, Start: true}); err != nil {
+		return
+	}
+
+	// forward this player's packets to the other one
+	other := rm.players[1-player]
+	for {
+		kind, data, err := conn.Read(ctx)
+		if err != nil {
+			other.Close(websocket.StatusNormalClosure, "the other player left")
+			return
+		}
+		if kind == websocket.MessageBinary {
+			// a slow connection mustn't hold up this one
+			writeCtx, cancel := context.WithTimeout(ctx, time.Second)
+			other.Write(writeCtx, websocket.MessageBinary, data)
+			cancel()
+		}
+	}
+}
+
+// join puts a player in a room: a new one if code is empty, or the one
+// with that code. It returns the room and which player they are, or why
+// they can't join.
+func (h *Handler) join(code, game string, conn *websocket.Conn) (*room, int, string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if code == "" {
+		rm := &room{game: game, started: make(chan struct{}), done: make(chan struct{})}
+		rm.players[0] = conn
+		h.rooms[h.newCode()] = rm
+		return rm, 0, ""
+	}
+
+	rm, ok := h.rooms[code]
+	switch {
+	case !ok:
+		return nil, 0, "there's no room " + code
+	case rm.players[1] != nil:
+		return nil, 0, "the room is full"
+	case rm.game != game:
+		return nil, 0, "the other player is playing a different game"
+	}
+	rm.players[1] = conn
+	return rm, 1, ""
+}
+
+// leave ends the game in a room when a player leaves.
+func (h *Handler) leave(code string, rm *room, player int) {
+	rm.once.Do(func() { close(rm.done) })
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for code, r := range h.rooms {
+		if r == rm {
+			delete(h.rooms, code)
+		}
+	}
+}
+
+func (h *Handler) codeOf(rm *room) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for code, r := range h.rooms {
+		if r == rm {
+			return code
+		}
+	}
+	return ""
+}
+
+// Room codes are 4 letters, leaving out ones that are easy to mix up.
+const codeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+func (h *Handler) newCode() string {
+	for {
+		code := make([]byte, 4)
+		for i := range code {
+			n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(codeLetters))))
+			code[i] = codeLetters[n.Int64()]
+		}
+		if _, taken := h.rooms[string(code)]; !taken {
+			return string(code)
+		}
+	}
+}
+
+func send(ctx context.Context, conn *websocket.Conn, m message) error {
+	data, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	return conn.Write(ctx, websocket.MessageText, data)
+}

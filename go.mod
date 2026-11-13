@@ -1,8 +1,11 @@
 module github.com/DevinRiley/nes
 
-go 1.18
+go 1.23
 
-require github.com/hajimehoshi/ebiten/v2 v2.7.10
+require (
+	github.com/coder/websocket v1.8.15
+	github.com/hajimehoshi/ebiten/v2 v2.7.10
+)
 
 require (
 	github.com/ebitengine/gomobile v0.0.0-20240518074828-e86332849895 // indirect
