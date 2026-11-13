@@ -41,8 +41,9 @@ type Game interface {
 	Checksum(slot int) uint32
 }
 
-// StateSlots is how many saved states a Game needs to keep.
-const StateSlots = historySize
+// StateSlots is how many saved states a Game needs to keep. It only needs
+// the states for frames it might roll back to.
+const StateSlots = 16
 
 // Transport sends packets to the other player and receives theirs. Packets
 // can be lost, duplicated, or arrive out of order.
@@ -69,9 +70,9 @@ type Options struct {
 	// rollbacks rarer. 0 means none. Both sides must use the same delay.
 	InputDelay int
 
-	// MaxRollback is the most frames the session will roll back. When the
-	// other player's input is later than that, the game waits for it. 0
-	// means the default, 8.
+	// MaxRollback is the most frames the session will roll back, up to
+	// 14. When the other player's input is later than that, the game waits
+	// for it. 0 means the default, 8.
 	MaxRollback int
 }
 
@@ -155,6 +156,10 @@ func NewSession(game Game, transport Transport, options Options) *Session {
 	if maxRollback == 0 {
 		maxRollback = 8
 	}
+	// the checksum of a frame up to maxRollback+1 frames ago can be needed
+	if maxRollback > StateSlots-2 {
+		maxRollback = StateSlots - 2
+	}
 	s := &Session{
 		game:           game,
 		transport:      transport,
@@ -237,7 +242,7 @@ func (s *Session) shouldSkip() bool {
 
 // run runs the next frame, after saving the state before it.
 func (s *Session) run(headless bool) {
-	s.game.SaveState(s.frame % historySize)
+	s.game.SaveState(s.frame % StateSlots)
 
 	var inputs [2]byte
 	inputs[s.player] = s.inputs[s.player][s.frame%historySize]
@@ -270,7 +275,7 @@ func (s *Session) rollBack(frame int) {
 	s.stats.RolledBackFrames += frames
 	s.stats.LastRollback = frames
 
-	s.game.LoadState(frame % historySize)
+	s.game.LoadState(frame % StateSlots)
 	end := s.frame
 	s.frame = frame
 	for s.frame < end {
@@ -332,7 +337,7 @@ func (s *Session) updateChecksum() {
 	if frame > s.remoteKnown || frame >= s.frame {
 		return
 	}
-	s.latestChecksum = checksum{frame, s.game.Checksum(frame % historySize)}
+	s.latestChecksum = checksum{frame, s.game.Checksum(frame % StateSlots)}
 	s.localChecksums[frame%historySize] = s.latestChecksum
 	s.compareChecksums(frame)
 	s.nextChecksum += checksumInterval
