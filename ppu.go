@@ -38,13 +38,19 @@ type PPU struct {
 	// the mapper, if it watches the PPU's address bus
 	busWatcher ppuBusWatcher
 
+	// The picture the PPU draws. Each pixel is an index into the NES's 64
+	// color palette. It isn't part of ppuState, since it's only output,
+	// like the audio: it doesn't affect what the game does, and the next
+	// frame draws over all of it.
+	FrameBuffer [ScreenWidth * ScreenHeight]byte
+
 	// headless skips drawing pixels into the frame buffer, but the PPU
 	// still works out whether they're opaque, for sprite 0 hits
 	headless bool
 }
 
-// ppuState is everything about the PPU that changes as it runs, including
-// the frame being drawn. Like cpuState, it can be saved by copying it.
+// ppuState is everything about the PPU that changes as it runs. Like
+// cpuState, it can be saved by copying it.
 type ppuState struct {
 	// Registers
 	ctrl    byte
@@ -103,9 +109,6 @@ type ppuState struct {
 	spriteLine  [ScreenWidth]byte
 
 	spritePatternLo byte // the low byte of the sprite being fetched
-
-	// Each pixel is an index into the NES's 64 color palette
-	FrameBuffer [ScreenWidth * ScreenHeight]byte
 }
 
 func NewPPU(mapper Mapper) *PPU {

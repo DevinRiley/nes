@@ -13,14 +13,14 @@ func TestStateFiles(t *testing.T) {
 	if err := saveStateFile(console, path); err != nil {
 		t.Fatal(err)
 	}
-	saved := *console.FrameBuffer()
+	saved := console.CPU.Cycles
 
-	console.FrameBuffer()[0] ^= 0xFF
+	console.StepFrame()
 	if err := loadStateFile(console, path); err != nil {
 		t.Fatal(err)
 	}
-	if *console.FrameBuffer() != saved {
-		t.Error("loading the state should restore the frame")
+	if console.CPU.Cycles != saved {
+		t.Error("loading the state should put the console back where it was")
 	}
 }
 

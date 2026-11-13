@@ -32,13 +32,12 @@ func TestHeadlessRunsTheSame(t *testing.T) {
 			var normalState, headlessState State
 			normal.SaveState(&normalState)
 			headless.SaveState(&headlessState)
-			if headlessState.ppu.FrameBuffer != [ScreenWidth * ScreenHeight]byte{} {
+			if *headless.FrameBuffer() != [ScreenWidth * ScreenHeight]byte{} {
 				t.Error("headless shouldn't draw")
 			}
 			if headlessSamples != 0 || normalSamples == 0 {
 				t.Errorf("headless shouldn't make audio, got %d samples, and %d normally", headlessSamples, normalSamples)
 			}
-			normalState.ppu.FrameBuffer = headlessState.ppu.FrameBuffer
 			if normalState != headlessState {
 				t.Fatal("running headless should leave the console in the same state")
 			}
