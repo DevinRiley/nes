@@ -59,6 +59,10 @@ type Game struct {
 type Options struct {
 	Title string
 
+	// Scale is how many times bigger than the NES's picture the window
+	// starts, 3 if it's 0. The window can be resized after that.
+	Scale int
+
 	// Overscan shows all 240 lines, including the top and bottom 8 that
 	// TVs hid
 	Overscan bool
@@ -274,7 +278,13 @@ func Run(console *nes.Console, options Options) error {
 	player.SetBufferSize(50 * time.Millisecond)
 	player.Play()
 
+	scale := options.Scale
+	if scale <= 0 {
+		scale = 3
+	}
 	ebiten.SetWindowTitle(options.Title)
-	ebiten.SetWindowSize(nes.ScreenWidth*3, game.lines*3)
+	ebiten.SetWindowSize(nes.ScreenWidth*scale, game.lines*scale)
+	// the picture is scaled to fit, keeping its shape
+	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	return ebiten.RunGame(game)
 }

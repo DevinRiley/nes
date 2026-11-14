@@ -27,13 +27,14 @@ import (
 // to use a relay on another computer.
 func main() {
 	overscan := flag.Bool("overscan", false, "show all 240 lines, including the top and bottom 8 that TVs hid")
+	scale := flag.Int("scale", 3, "how many times bigger than the NES's picture to make the window; it can be resized too")
 	host := flag.Bool("host", false, "host a netplay game, and print the room code for the other player")
 	join := flag.String("join", "", "join a netplay game with its room code; without a ROM, borrow the host's")
 	server := flag.String("server", "ws://localhost:8080/relay", "the netplay relay server")
 	delay := flag.Int("delay", 3, "frames of netplay input delay, when hosting; the player joining uses the host's")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: nes [-overscan] [-host] <rom.nes>")
-		fmt.Fprintln(os.Stderr, "       nes [-overscan] -join code [rom.nes]")
+		fmt.Fprintln(os.Stderr, "usage: nes [-overscan] [-scale n] [-host] <rom.nes>")
+		fmt.Fprintln(os.Stderr, "       nes [-overscan] [-scale n] -join code [rom.nes]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -66,7 +67,7 @@ func main() {
 	check(err)
 	console, err := nes.NewConsole(rom)
 	check(err)
-	options := frontend.Options{Title: title, Overscan: *overscan}
+	options := frontend.Options{Title: title, Overscan: *overscan, Scale: *scale}
 
 	switch {
 	case borrowing:
