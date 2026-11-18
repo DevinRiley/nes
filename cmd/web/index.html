@@ -3,13 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NES</title>
+<title>Super Relax Turbo</title>
+<link rel="icon" type="image/png" href="images/logo-1x.png">
 <style>
+  /* colors from the logo */
+  :root {
+    --night: #12000c;
+    --plum: #2a0d24;
+    --pink: #ff2a5a;
+    --cream: #fff0d0;
+    --steel: #4a4868;
+    --muted: #bcc2da;
+  }
   html, body {
     margin: 0;
     height: 100%;
-    background: #111;
-    color: #ddd;
+    background: var(--night);
+    color: var(--cream);
     font: 16px/1.5 system-ui, sans-serif;
   }
   #picker {
@@ -22,90 +32,95 @@
     gap: 1rem;
     padding: 1rem;
     text-align: center;
+    background: radial-gradient(ellipse at 50% 35%, var(--plum), var(--night) 70%);
   }
   #picker.dragging {
-    background: #222;
-    outline: 3px dashed #666;
+    outline: 4px dashed var(--pink);
     outline-offset: -1rem;
   }
   #picker[hidden] {
     display: none;
   }
+  h1 {
+    margin: 0 0 1rem;
+    line-height: 0;
+  }
+  /* the logo is pixel art, so it's shown at whole multiples of its size,
+     with sharp pixels */
+  h1 img {
+    width: 408px;
+    max-width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+  }
   .row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.75rem;
     justify-content: center;
     align-items: center;
   }
-  label, button {
+  label, button, input[type=text] {
     padding: 0.6rem 1.2rem;
-    border: 0;
-    border-radius: 6px;
-    background: #c33;
-    color: white;
+    border: 3px solid black;
+    border-radius: 0;
+    box-shadow: 4px 4px 0 black;
     font: inherit;
-    font-weight: 600;
+    font-weight: 700;
+  }
+  label, button {
+    background: var(--pink);
+    color: white;
     cursor: pointer;
   }
+  label:active, button:active:not(:disabled) {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 black;
+  }
   button.secondary {
-    background: #444;
+    background: var(--steel);
   }
   label.loading, button:disabled {
-    background: #555;
-    color: #aaa;
+    background: #3a2a38;
+    color: #8a7a86;
     cursor: default;
   }
   input[type=file] {
     display: none;
   }
-  select {
-    padding: 0.6rem;
-    border: 1px solid #555;
-    border-radius: 6px;
-    background: #222;
-    color: white;
-    font: inherit;
+  input[type=text] {
+    padding-inline: 0.6rem;
+    background: var(--cream);
+    color: var(--night);
   }
   input[type=text] {
     width: 5em;
-    padding: 0.6rem;
-    border: 1px solid #555;
-    border-radius: 6px;
-    background: #222;
-    color: white;
-    font: inherit;
     text-transform: uppercase;
     text-align: center;
   }
   .keys, #rom {
-    color: #999;
+    color: var(--muted);
     font-size: 0.9rem;
+    max-width: 40rem;
   }
   #error {
-    color: #f77;
+    color: var(--pink);
+    font-weight: 700;
     min-height: 1.5em;
   }
   #error.status {
-    color: #999;
+    color: var(--muted);
   }
 </style>
 </head>
 <body>
 <div id="picker">
-  <h1>NES</h1>
+  <h1><img src="images/logo-4x.png" srcset="images/logo-4x.png 1x, images/logo-8x.png 2x" alt="Super Relax Turbo"></h1>
   <label id="choose" class="loading">Loading...<input type="file" id="file" accept=".nes" disabled></label>
   <p id="rom">or drop a <code>.nes</code> file here. To join a game, you can borrow the host's.</p>
   <div class="row">
     <button id="play" disabled>Play</button>
     <button id="host" class="secondary" disabled>Host a game</button>
-    <select id="delay" aria-label="Input delay" title="Frames of input delay, which gives the other player's input time to arrive. More means fewer corrections, but slower controls.">
-      <option value="1">1 frame delay</option>
-      <option value="2">2 frame delay</option>
-      <option value="3" selected>3 frame delay</option>
-      <option value="4">4 frame delay</option>
-      <option value="5">5 frame delay</option>
-    </select>
     <input type="text" id="room" maxlength="4" placeholder="Code" aria-label="Room code">
     <button id="join" class="secondary" disabled>Join</button>
   </div>
@@ -153,13 +168,22 @@
     enableButtons();
   }
 
+  // Frames of netplay input delay when hosting, which gives the other
+  // player's input time to arrive: more means fewer corrections, but slower
+  // controls. The player joining uses the host's. Choose it with ?delay=N
+  // in the page's address.
+  function inputDelay() {
+    const delay = Number(new URLSearchParams(location.search).get("delay"));
+    return Number.isInteger(delay) && delay >= 1 ? delay : 3;
+  }
+
   function start(mode) {
     for (const button of buttons) {
       button.disabled = true;
     }
     showStatus(mode == "play" ? "" : "Connecting...");
     startNES(rom ? rom.name : "", rom ? rom.data : null, mode, document.getElementById("room").value,
-      Number(document.getElementById("delay").value));
+      inputDelay());
   }
 
   buttons[0].addEventListener("click", () => start("play"));

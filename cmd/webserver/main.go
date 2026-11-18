@@ -50,8 +50,8 @@ func main() {
 	log.Fatal(http.ListenAndServe(*addr, mux))
 }
 
-// build writes the site to dir: the page, the emulator built as
-// WebAssembly, and Go's JavaScript support for running it, which has to
+// build writes the site to dir: the page and its images, the emulator
+// built as WebAssembly, and Go's JavaScript support for running it, which has to
 // come from the same Go version that built it.
 func build(dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -72,6 +72,16 @@ func build(dir string) error {
 	files := map[string]string{
 		"index.html":   filepath.Join("cmd", "web", "index.html"),
 		"wasm_exec.js": wasmExec,
+	}
+	images, err := filepath.Glob(filepath.Join("cmd", "web", "images", "*.png"))
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "images"), 0o755); err != nil {
+		return err
+	}
+	for _, image := range images {
+		files[filepath.Join("images", filepath.Base(image))] = image
 	}
 	for name, source := range files {
 		data, err := os.ReadFile(source)
