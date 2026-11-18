@@ -30,6 +30,10 @@ type Bus struct {
 	// copy that page to the PPU's sprite memory. The CPU's DMA unit does
 	// the copying.
 	StartOAMDMA func(page byte)
+
+	// syncPPU is called before the CPU reads or writes a PPU register, or
+	// writes to the cartridge, to catch the PPU up. See Console.
+	syncPPU func()
 }
 
 // busState is the console's RAM and controllers, and the last value on the
@@ -55,6 +59,7 @@ func (bus *Bus) Read(address uint16) byte {
 	case address < 0x2000:
 		bus.openBus = bus.RAM[address&0x07FF]
 	case address < 0x4000:
+		bus.sync()
 		bus.openBus = bus.PPU.ReadRegister(address)
 	case address == 0x4015:
 		// $4015 is inside the CPU, so reading it doesn't change the bus,
@@ -80,6 +85,7 @@ func (bus *Bus) Write(address uint16, value byte) {
 	case address < 0x2000:
 		bus.RAM[address&0x07FF] = value
 	case address < 0x4000:
+		bus.sync()
 		bus.PPU.WriteRegister(address, value)
 	case address == 0x4014:
 		if bus.StartOAMDMA != nil {
@@ -94,6 +100,13 @@ func (bus *Bus) Write(address uint16, value byte) {
 	case address < 0x4020:
 		// unused: CPU test mode registers
 	default:
+		bus.sync()
 		bus.Mapper.Write(address, value)
+	}
+}
+
+func (bus *Bus) sync() {
+	if bus.syncPPU != nil {
+		bus.syncPPU()
 	}
 }

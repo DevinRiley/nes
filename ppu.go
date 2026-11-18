@@ -47,6 +47,10 @@ type PPU struct {
 	// headless skips drawing pixels into the frame buffer, but the PPU
 	// still works out whether they're opaque, for sprite 0 hits
 	headless bool
+
+	// stepOnly makes RunTo only use Step, for testing its faster ways of
+	// running against it
+	stepOnly bool
 }
 
 // ppuState is everything about the PPU that changes as it runs. Like
@@ -325,6 +329,215 @@ func (p *PPU) renderingEnabled() bool {
 	return p.mask&(maskShowBackground|maskShowSprites) != 0
 }
 
+// RunTo runs the PPU until it's run a number of dots in all, since it was
+// turned on. It runs the dots that make up most of its work faster than
+// Step can, which works out what to do one dot at a time: the dots of the
+// visible lines that draw pixels and fetch tiles, a tile at a time, and the
+// lines where nothing happens, all at once.
+func (p *PPU) RunTo(dots uint64) {
+	if p.stepOnly {
+		for p.dots < dots {
+			p.Step()
+		}
+		return
+	}
+	for p.dots < dots {
+		left := dots - p.dots
+		visible := p.Scanline < ScreenHeight
+		fetching := (visible || p.Scanline == 261) && p.renderingEnabled()
+		switch {
+		case fetching && left >= 8 && p.Dot&7 == 1 && (p.Dot <= ScreenWidth || p.Dot == 321 || p.Dot == 329):
+			p.runTile(visible && p.Dot <= ScreenWidth)
+		case fetching && left >= 64 && p.Dot == 257:
+			p.runSprites(visible)
+		case !visible && p.Scanline < 261:
+			p.runIdle(left)
+		default:
+			p.Step()
+		}
+	}
+}
+
+// runTile runs the 8 dots of a rendering line that fetch a tile, and on a
+// visible line, draw a tile's worth of pixels. It does what Step does for
+// each of them, without working out which dot it's on.
+func (p *PPU) runTile(draw bool) {
+	start := p.Dot
+	if draw {
+		p.renderTile(start - 1)
+	}
+
+	// what fetchTile does over the 8 dots, at the same dots
+	first := p.dots
+	p.tileData <<= 32
+	p.nametableByte = p.fetchNametable(0x2000 | p.v&0x0FFF)
+	p.dots = first + 2
+	attribute := p.fetchNametable(0x23C0 | p.v&0x0C00 | (p.v>>4)&0x38 | (p.v>>2)&0x07)
+	p.attributeBits = (attribute >> ((p.v>>4)&0x04 | p.v&0x02)) & 0x03
+	p.dots = first + 4
+	p.patternLo = p.fetchPattern(p.backgroundAddress())
+	p.dots = first + 6
+	p.patternHi = p.fetchPattern(p.backgroundAddress() + 8)
+	p.storeTile()
+	p.v = incrementX(p.v)
+	p.dots = first + 8
+	p.Dot = start + 8
+
+	// what Step does after fetching at those dots
+	visible := p.Scanline < ScreenHeight
+	switch {
+	case !visible && start == 1:
+		p.status &^= statusVBlank | statusSprite0Hit | statusSpriteOverflow
+		p.updateNMI()
+	case visible && start == 65:
+		p.evaluateSprites()
+	case visible && p.overflowDot >= start && p.overflowDot < start+8:
+		p.status |= statusSpriteOverflow
+	}
+	if start == 249 {
+		p.incrementY()
+	}
+}
+
+// renderTile draws the 8 pixels from x on the current line, with rendering
+// on. It's what renderPixelAt does for each, with what doesn't change
+// between them worked out once.
+func (p *PPU) renderTile(x int) {
+	showBackground := p.mask&maskShowBackground != 0
+	showSprites := p.mask&maskShowSprites != 0
+	if x == 0 {
+		// the left 8 pixels can be hidden
+		showBackground = showBackground && p.mask&maskShowBackgroundL != 0
+		showSprites = showSprites && p.mask&maskShowSpritesL != 0
+	}
+	colorMask := byte(0x3F)
+	if p.mask&maskGrayscale != 0 {
+		colorMask = 0x30
+	}
+	shift := 32 + (7-uint(p.x))*4
+	line := p.FrameBuffer[p.Scanline*ScreenWidth+x : p.Scanline*ScreenWidth+x+8]
+
+	for i := 0; i < 8; i++ {
+		var background, sprite byte
+		if showBackground {
+			// the tile data shifts along a pixel a dot
+			background = byte(p.tileData<<(4*uint(i))>>shift) & 0x0F
+		}
+		if showSprites {
+			sprite = p.spriteLine[x+i]
+		}
+
+		bgOpaque := background&0x03 != 0
+		spOpaque := sprite&0x03 != 0
+		if bgOpaque && spOpaque && sprite&spriteZero != 0 && x+i != 255 {
+			p.status |= statusSprite0Hit
+		}
+		if p.headless {
+			continue
+		}
+
+		// palette indexes, which for opaque pixels never need mirroring
+		var index byte
+		switch {
+		case spOpaque && (sprite&spriteBehind == 0 || !bgOpaque):
+			index = 0x10 | sprite&0x0F
+		case bgOpaque:
+			index = background
+		}
+		line[i] = p.palette[index] & colorMask
+	}
+}
+
+// runSprites runs dots 257-320 of a rendering line, which fetch the next
+// line's sprites. It does what Step does for each of them, at the same
+// dots: for each of 8 sprites, two nametable fetches, which are thrown
+// away, then the sprite's pattern.
+func (p *PPU) runSprites(visible bool) {
+	first := p.dots
+	p.spriteCount = 0
+	if visible {
+		p.spriteCount = p.secondaryCount
+	}
+	p.spriteLine = [ScreenWidth]byte{}
+
+	var lo byte
+	for slot := 0; slot < 8; slot++ {
+		if slot == 3 && !visible {
+			// from dot 280 on the pre-render line
+			p.copyVertical()
+		}
+		sprite := emptySprite[:]
+		row := 0
+		if slot < p.spriteCount {
+			sprite = p.secondaryOAM[slot*4 : slot*4+4]
+			row = p.Scanline - int(sprite[0])
+		}
+		tile, attributes := sprite[1], sprite[2]
+
+		p.dots = first + uint64(slot*8)
+		p.fetchNametable(0x2000 | p.v&0x0FFF)
+		if slot == 0 {
+			p.copyHorizontal()
+		}
+		p.dots += 2
+		p.fetchNametable(0x2000 | p.v&0x0FFF)
+		p.dots += 2
+		lo = p.fetchPattern(p.spriteAddress(tile, attributes, row))
+		p.dots += 2
+		hi := p.fetchPattern(p.spriteAddress(tile, attributes, row) + 8)
+		if slot < p.spriteCount {
+			p.drawSprite(slot, sprite[3], attributes, lo, hi)
+		}
+	}
+	p.spritePatternLo = lo
+	p.dots = first + 64
+	p.Dot = 321
+}
+
+// runIdle runs up to dots dots of the post-render and vblank lines, where
+// nothing happens apart from vblank starting at dot 1 of line 241. It
+// stops there, and at the end of vblank.
+func (p *PPU) runIdle(dots uint64) {
+	position := p.Scanline*341 + p.Dot
+	next := 241*341 + 1
+	if position > next {
+		next = 261 * 341
+	}
+	steps := next - position
+	if steps == 0 {
+		p.Step()
+		return
+	}
+	if uint64(steps) > dots {
+		steps = int(dots)
+	}
+	position += steps
+	p.Scanline, p.Dot = position/341, position%341
+	p.dots += uint64(steps)
+}
+
+// The dots in a frame, not counting the one odd frames skip
+const frameDots = 262 * 341
+
+// safeUntil returns the last dot the PPU can run to, from where it is,
+// before its NMI line could change by itself, which is only when vblank
+// starts and ends. It's a dot early, in case the frame is an odd one that
+// skips a dot.
+func (p *PPU) safeUntil() uint64 {
+	position := p.Scanline*341 + p.Dot
+	steps := frameDots
+	for _, event := range [...]int{241*341 + 1, 261*341 + 1} {
+		// the steps it takes to run the event's dot
+		if n := (event-position+frameDots)%frameDots + 1; n < steps {
+			steps = n
+		}
+	}
+	if steps < 2 {
+		return p.dots
+	}
+	return p.dots + uint64(steps) - 2
+}
+
 // Step advances the PPU by one dot. The CPU clock is a third of the PPU's,
 // so the PPU steps 3 times per CPU cycle.
 func (p *PPU) Step() {
@@ -526,10 +739,15 @@ func (p *PPU) renderPixel(rendering bool) {
 		p.FrameBuffer[p.Scanline*ScreenWidth+x] = p.outputColor(address)
 		return
 	}
+	p.renderPixelAt(x, p.tileData)
+}
 
+// renderPixelAt draws the pixel at x on the current line, with rendering
+// on, from the tile data as it is at that dot.
+func (p *PPU) renderPixelAt(x int, tileData uint64) {
 	var background byte
 	if p.mask&maskShowBackground != 0 && (x >= 8 || p.mask&maskShowBackgroundL != 0) {
-		background = byte(p.tileData>>(32+(7-uint(p.x))*4)) & 0x0F
+		background = byte(tileData>>(32+(7-uint(p.x))*4)) & 0x0F
 	}
 	var sprite byte
 	if p.mask&maskShowSprites != 0 && (x >= 8 || p.mask&maskShowSpritesL != 0) {

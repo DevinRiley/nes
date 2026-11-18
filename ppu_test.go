@@ -249,7 +249,8 @@ func TestOAMDMA(t *testing.T) {
 	console.Step()
 	console.Step()
 	start := console.CPU.Cycles
-	console.Step() // DMA halts the CPU on the NOP's first read
+	console.Step()    // DMA halts the CPU on the NOP's first read
+	console.syncPPU() // the PPU runs behind the CPU
 
 	for i := 0; i < 256; i++ {
 		expected := byte(i)
@@ -386,6 +387,16 @@ func TestNestestMenu(t *testing.T) {
 	}
 }
 
+// setPPUPosition moves the PPU to a dot. The PPU runs behind the CPU, so
+// it's caught up first, and the console works out again how far behind it
+// can run.
+func setPPUPosition(console *Console, scanline, dot int) {
+	console.syncPPU()
+	console.PPU.Scanline = scanline
+	console.PPU.Dot = dot
+	console.ppuSafe = 0
+}
+
 // newTestConsole returns a console running the given program from $8000.
 func newTestConsole(t *testing.T, program ...byte) *Console {
 	prg := make([]byte, 0x4000)
@@ -405,10 +416,10 @@ func newTestConsole(t *testing.T, program ...byte) *Console {
 func TestConsoleRegisterReadSeesPPUMidInstruction(t *testing.T) {
 	console := newTestConsole(t, 0xAD, 0x02, 0x20) // LDA $2002
 	// vblank starts when the PPU processes dot 1 of scanline 241
-	console.PPU.Scanline = 241
-	console.PPU.Dot = 0
+	setPPUPosition(console, 241, 0)
 
 	console.Step()
+	console.syncPPU() // the PPU runs behind the CPU
 
 	// LDA absolute reads on its 4th cycle, 11 dots after the instruction
 	// starts (2 dots into the cycle), by which point vblank has begun
@@ -423,8 +434,7 @@ func TestConsoleRegisterReadSeesPPUMidInstruction(t *testing.T) {
 func TestConsoleRegisterReadBeforeVBlank(t *testing.T) {
 	console := newTestConsole(t, 0xAD, 0x02, 0x20, 0xEA) // LDA $2002, NOP
 	// the read happens 11 dots in, two dots before vblank starts
-	console.PPU.Scanline = 240
-	console.PPU.Dot = 330
+	setPPUPosition(console, 240, 330)
 
 	console.Step()
 
@@ -432,6 +442,7 @@ func TestConsoleRegisterReadBeforeVBlank(t *testing.T) {
 		t.Errorf("LDA $2002 should not see vblank yet, got %02X", console.CPU.A)
 	}
 	console.Step()
+	console.syncPPU() // the PPU runs behind the CPU
 	if console.PPU.status&statusVBlank == 0 {
 		t.Error("vblank should start after the read")
 	}
@@ -441,11 +452,11 @@ func TestConsoleStatusReadJustBeforeVBlankSuppressesIt(t *testing.T) {
 	console := newTestConsole(t, 0xAD, 0x02, 0x20, 0xEA) // LDA $2002, NOP
 	console.PPU.WriteRegister(0x2000, ctrlNMIEnable)
 	// the read happens on the dot just before vblank starts
-	console.PPU.Scanline = 240
-	console.PPU.Dot = 331
+	setPPUPosition(console, 240, 331)
 
 	console.Step()
 	console.Step()
+	console.syncPPU() // the PPU runs behind the CPU
 
 	if console.PPU.status&statusVBlank != 0 {
 		t.Error("reading PPUSTATUS just before vblank should keep it from starting")
@@ -461,10 +472,10 @@ func TestConsoleNMIBeforeRegisterWriteDisablesIt(t *testing.T) {
 	console.Step()
 	console.PPU.WriteRegister(0x2000, ctrlNMIEnable)
 	// vblank starts during the STA's first cycle
-	console.PPU.Scanline = 241
-	console.PPU.Dot = 0
+	setPPUPosition(console, 241, 0)
 
 	console.Step()
+	console.syncPPU() // the PPU runs behind the CPU
 
 	if console.PPU.ctrl&ctrlNMIEnable != 0 {
 		t.Error("STA $2000 did not disable NMI")
@@ -480,8 +491,7 @@ func TestConsoleNMIOnLastCycleWaitsAnInstruction(t *testing.T) {
 	console.PPU.WriteRegister(0x2000, ctrlNMIEnable)
 	// the first NOP's second (last) cycle runs dots 1-3 of scanline 241,
 	// so vblank starts during it
-	console.PPU.Scanline = 240
-	console.PPU.Dot = 339
+	setPPUPosition(console, 240, 339)
 
 	console.Step()
 	if console.CPU.PC != 0x8001 {

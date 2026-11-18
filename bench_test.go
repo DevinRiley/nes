@@ -10,7 +10,7 @@ import (
 // built with (default.pgo) are made, which let the compiler optimize the
 // code that runs the most:
 //
-//	go test -run XXX -bench Games -benchtime 3000x -cpuprofile default.pgo
+//	go test -run XXX -bench Games -benchtime 10000x -cpuprofile default.pgo
 //	cp default.pgo cmd/nes/ && mv default.pgo cmd/web/
 func BenchmarkGames(b *testing.B) {
 	paths, _ := filepath.Glob("roms/*.nes")

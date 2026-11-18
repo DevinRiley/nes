@@ -2,6 +2,7 @@ package nes
 
 import (
 	"fmt"
+	"math"
 )
 
 // Mapper is the cartridge hardware. It decides what lives in the CPU's
@@ -49,6 +50,13 @@ type ppuBusWatcher interface {
 // irqSource is a mapper that can interrupt the CPU.
 type irqSource interface {
 	IRQ() bool
+}
+
+// irqPredictor is a mapper whose IRQ comes from watching the PPU. It can
+// tell how many dots the PPU can run before the IRQ might be raised, so
+// the PPU can run behind the CPU until then.
+type irqPredictor interface {
+	dotsBeforeIRQ() uint64
 }
 
 func NewMapper(rom *ROM) (Mapper, error) {
@@ -587,4 +595,21 @@ func (m *MMC3) clockCounter() {
 
 func (m *MMC3) IRQ() bool {
 	return m.irq
+}
+
+// dotsBeforeIRQ returns how many dots the PPU can run before the IRQ might
+// be raised. When it's disabled, or already raised, it can't change until
+// the CPU writes to the mapper. Otherwise it's raised on a counter clock,
+// which can come as soon as the next dot, and then no sooner than
+// a12LowDots after the one before, because of the MMC3's filter.
+func (m *MMC3) dotsBeforeIRQ() uint64 {
+	if !m.irqEnabled || m.irq {
+		return math.MaxUint32
+	}
+	clocks := uint64(m.irqCounter)
+	if m.irqCounter == 0 || m.irqReload {
+		// the next clock reloads the counter, then it counts down
+		clocks = uint64(m.irqLatch) + 1
+	}
+	return (clocks - 1) * a12LowDots
 }

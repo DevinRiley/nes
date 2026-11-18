@@ -30,6 +30,7 @@ type State struct {
 // SaveState copies the console's state into state. It doesn't allocate,
 // so one State can be reused for every save.
 func (c *Console) SaveState(state *State) {
+	c.syncPPU()
 	state.game = c.game
 	state.cpu = c.CPU.cpuState
 	state.ppu = c.PPU.ppuState
@@ -48,6 +49,9 @@ func (c *Console) LoadState(state *State) error {
 	c.APU.apuState = state.apu
 	c.Bus.busState = state.bus
 	c.Bus.Mapper.loadState(&state.mapper)
+	// the state was saved with the PPU caught up
+	c.ppuDue = c.PPU.dots
+	c.ppuSafe = 0
 	return nil
 }
 
