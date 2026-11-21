@@ -83,7 +83,7 @@ func setUp(c choice) (game, error) {
 	if err != nil {
 		return game{}, err
 	}
-	g := game{frontend.Options{Title: c.name, ShowStats: true}, console}
+	g := game{frontend.Options{Title: c.name}, console}
 
 	switch {
 	case conn != nil:
