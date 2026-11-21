@@ -111,6 +111,31 @@
   #error.status {
     color: var(--muted);
   }
+  dialog {
+    padding: 1.5rem 2rem;
+    border: 3px solid black;
+    box-shadow: 6px 6px 0 black;
+    background: var(--plum);
+    color: var(--cream);
+    text-align: center;
+  }
+  dialog::backdrop {
+    background: rgb(18 0 12 / 0.75);
+  }
+  dialog h2 {
+    margin: 0;
+    color: var(--pink);
+  }
+  dialog p {
+    margin: 0.5rem 0 1rem;
+    color: var(--muted);
+  }
+  dialog input[type=text] {
+    width: 6em;
+    margin-bottom: 1.25rem;
+    font-size: 1.5rem;
+    letter-spacing: 0.2em;
+  }
 </style>
 </head>
 <body>
@@ -121,12 +146,22 @@
   <div class="row">
     <button id="play" disabled>Play</button>
     <button id="host" class="secondary" disabled>Host a game</button>
-    <input type="text" id="room" maxlength="4" placeholder="Code" aria-label="Room code">
-    <button id="join" class="secondary" disabled>Join</button>
+    <button id="join" class="secondary" disabled>Join a game</button>
   </div>
   <p id="error"></p>
   <p class="keys">Arrows to move, X is A, Z is B, Enter is Start, right Shift is Select, F3 toggles the speed readout</p>
 </div>
+<dialog id="joining">
+  <form method="dialog">
+    <h2>Join a game</h2>
+    <p>Enter the 4 letter code the host sees</p>
+    <input type="text" id="room" maxlength="4" minlength="4" required autocomplete="off" placeholder="Code" aria-label="Game code">
+    <div class="row">
+      <button value="join">Join</button>
+      <button value="cancel" class="secondary" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
 <script src="wasm_exec.js"></script>
 <script>
   const picker = document.getElementById("picker");
@@ -182,13 +217,25 @@
       button.disabled = true;
     }
     showStatus(mode == "play" ? "" : "Connecting...");
-    startNES(rom ? rom.name : "", rom ? rom.data : null, mode, document.getElementById("room").value,
+    startNES(rom ? rom.name : "", rom ? rom.data : null, mode, room.value,
       inputDelay());
   }
 
   buttons[0].addEventListener("click", () => start("play"));
   buttons[1].addEventListener("click", () => start("host"));
-  buttons[2].addEventListener("click", () => start("join"));
+  // Joining asks for the game's code first
+  const joining = document.getElementById("joining");
+  const room = document.getElementById("room");
+  buttons[2].addEventListener("click", () => {
+    room.value = "";
+    joining.returnValue = ""; // so Escape cancels, even after a join
+    joining.showModal();
+  });
+  joining.addEventListener("close", () => {
+    if (joining.returnValue == "join") {
+      start("join");
+    }
+  });
 
   fileInput.addEventListener("change", () => {
     if (fileInput.files.length > 0) {
