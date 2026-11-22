@@ -2,3 +2,11 @@
 /nes
 /roms
 *.state
+
+# the SNES emulator's build output, games, and test data too big for the
+# repository
+/snes/target
+/snes/roms
+/snes/testdata/65816
+/snes/testdata/peterlemon
+/snes/testdata/spc700

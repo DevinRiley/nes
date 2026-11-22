@@ -1,0 +1,13 @@
+//! A Super Nintendo emulator.
+
+// emulators index several arrays in step, which reads better as indexes
+#![allow(clippy::needless_range_loop)]
+
+pub mod apu;
+pub mod cartridge;
+pub mod cpu;
+pub mod ppu;
+pub mod snes;
+pub mod spc700;
+
+pub use snes::{Snes, buttons};
