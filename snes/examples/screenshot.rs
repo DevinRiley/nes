@@ -19,6 +19,8 @@
 //!
 //! SCROLL prints BG1-3's scroll after each frame from EVERY on.
 //!
+//! WAV records the sound of the whole run, e.g. WAV=out.wav.
+//!
 //! TRACE prints where the CPU is after the last frame, to see where a game
 //! is stuck.
 
@@ -63,11 +65,13 @@ fn main() {
         .ok()
         .map(|f| f.parse().expect("EVERY should be a frame number"));
 
+    let mut audio = Vec::new();
     for frame in 0..frames {
         if !inputs.is_empty() {
             snes.set_buttons(1, inputs.get(frame as usize).copied().unwrap_or(0));
         }
         snes.run_frame();
+        snes.take_audio(&mut audio);
         if let Ok(addresses) = std::env::var("WRAM") {
             // prints bytes of work RAM after each frame
             let values: Vec<String> = addresses
@@ -109,6 +113,31 @@ fn main() {
         }
     }
     save(&snes, &args[3]);
+    if let Ok(path) = std::env::var("WAV") {
+        write_wav(&path, &audio);
+    }
+}
+
+/// Saves stereo 16-bit sound at 32kHz as a WAV file.
+fn write_wav(path: &str, samples: &[i16]) {
+    let data = (samples.len() * 2) as u32;
+    let mut wav = Vec::with_capacity(44 + data as usize);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    wav.extend_from_slice(&2u16.to_le_bytes()); // stereo
+    wav.extend_from_slice(&32000u32.to_le_bytes());
+    wav.extend_from_slice(&(32000u32 * 4).to_le_bytes());
+    wav.extend_from_slice(&4u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data.to_le_bytes());
+    for sample in samples {
+        wav.extend_from_slice(&sample.to_le_bytes());
+    }
+    std::fs::write(path, wav).expect("writing the WAV");
 }
 
 /// Saves the picture as a PNG. High resolution frames are saved at 512

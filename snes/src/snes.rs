@@ -731,6 +731,12 @@ impl Snes {
         self.hardware.sync_apu();
     }
 
+    /// Moves the sound made since the last call into out, as 16-bit
+    /// samples, left then right, at 32kHz.
+    pub fn take_audio(&mut self, out: &mut Vec<i16>) {
+        out.append(&mut self.hardware.apu.bus.dsp.output);
+    }
+
     /// Sets which buttons are down on controller 1 or 2, from buttons.
     pub fn set_buttons(&mut self, controller: usize, buttons: u16) {
         self.hardware.buttons[controller - 1] = buttons;

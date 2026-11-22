@@ -7,12 +7,10 @@
 //! code and data the main CPU sends through the ports into RAM, and runs
 //! it.
 //!
-//! The DSP doesn't make sound yet: its registers keep what's written to
-//! them.
-//!
 //! See: https://snes.nesdev.org/wiki/S-SMP and
 //! https://problemkaputt.de/fullsnes.htm#snesapumaincpucommunicationport
 
+use crate::dsp::Dsp;
 use crate::spc700::{self, Spc700};
 
 /// The boot ROM, which the SPC700 runs at power on, at $FFC0-$FFFF.
@@ -48,7 +46,7 @@ struct Timer {
 /// Everything the SPC700 reaches through its bus.
 pub struct ApuBus {
     ram: Box<[u8; 0x10000]>,
-    pub dsp_registers: [u8; 128],
+    pub dsp: Dsp,
     dsp_address: u8,
     /// Whether the boot ROM is at $FFC0-$FFFF, or RAM
     ipl_enabled: bool,
@@ -65,7 +63,7 @@ impl ApuBus {
     fn new() -> ApuBus {
         ApuBus {
             ram: Box::new([0; 0x10000]),
-            dsp_registers: [0; 128],
+            dsp: Dsp::default(),
             dsp_address: 0,
             ipl_enabled: true,
             timers: [Timer::default(); 3],
@@ -79,6 +77,10 @@ impl ApuBus {
     /// Runs the timers for a cycle.
     fn tick(&mut self) {
         self.cycles += 1;
+        // the DSP makes a sample every 32 cycles
+        if self.cycles.is_multiple_of(32) {
+            self.dsp.run_sample(&mut self.ram);
+        }
         for (i, timer) in self.timers.iter_mut().enumerate() {
             timer.divider += 1;
             let period = if i == 2 { 16 } else { 128 };
@@ -101,7 +103,7 @@ impl ApuBus {
         match address {
             0xF0 | 0xF1 | 0xFA..=0xFC => 0,
             0xF2 => self.dsp_address,
-            0xF3 => self.dsp_registers[(self.dsp_address & 0x7F) as usize],
+            0xF3 => self.dsp.read(self.dsp_address),
             0xF4..=0xF7 => self.from_cpu[(address - 0xF4) as usize],
             0xFD..=0xFF => {
                 // reading a timer's counter clears it
@@ -138,12 +140,7 @@ impl ApuBus {
                 self.ipl_enabled = value & 0x80 != 0;
             }
             0xF2 => self.dsp_address = value,
-            0xF3 => {
-                // $80-$FF are read-only mirrors
-                if self.dsp_address < 0x80 {
-                    self.dsp_registers[self.dsp_address as usize] = value;
-                }
-            }
+            0xF3 => self.dsp.write(self.dsp_address, value),
             0xF4..=0xF7 => self.to_cpu[(address - 0xF4) as usize] = value,
             0xFA..=0xFC => self.timers[(address - 0xFA) as usize].target = value,
             _ => {}

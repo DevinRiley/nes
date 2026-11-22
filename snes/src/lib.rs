@@ -6,6 +6,7 @@
 pub mod apu;
 pub mod cartridge;
 pub mod cpu;
+pub mod dsp;
 pub mod ppu;
 pub mod snes;
 pub mod spc700;
