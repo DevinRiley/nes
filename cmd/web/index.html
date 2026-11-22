@@ -45,13 +45,12 @@
     margin: 0 0 1rem;
     line-height: 0;
   }
-  /* the logo is pixel art, so it's shown at whole multiples of its size,
-     with sharp pixels */
+  /* the logo is drawn at 3 times its pixel art's size, so at this size,
+     a high resolution screen shows it pixel for pixel */
   h1 img {
-    width: 408px;
+    width: 524px;
     max-width: 100%;
     height: auto;
-    image-rendering: pixelated;
   }
   .row {
     display: flex;
@@ -140,7 +139,7 @@
 </head>
 <body>
 <div id="picker">
-  <h1><img src="images/logo-4x.png" srcset="images/logo-4x.png 1x, images/logo-8x.png 2x" alt="Super Relax Turbo"></h1>
+  <h1><img src="images/super-relax-turbo-logo-hd-3x.png" alt="Super Relax Turbo"></h1>
   <label id="choose" class="loading">Loading...<input type="file" id="file" accept=".nes" disabled></label>
   <p id="rom">or drop a <code>.nes</code> file here. To join a game, you can borrow the host's.</p>
   <div class="row">
