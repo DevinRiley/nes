@@ -16,6 +16,7 @@
 //! e.g. SCALE=4. It's 3 otherwise.
 
 mod audio;
+mod clock;
 mod game;
 mod gamepads;
 mod keys;
@@ -24,6 +25,7 @@ mod save;
 mod text;
 
 use audio::Audio;
+use clock::FrameClock;
 use game::Game;
 use gamepads::Gamepads;
 use menu::Menu;
@@ -94,13 +96,16 @@ fn main() {
     };
     let mut window = Window::new(HOME_TITLE, 256 * scale, 224 * scale, options)
         .unwrap_or_else(|err| panic!("opening a window: {err}"));
-    window.set_target_fps(60);
+    // the clock paces it instead
+    window.set_target_fps(0);
     if let Screen::Playing(game) = &screen {
         window.set_title(&game.title);
     }
 
     let mut canvas = Canvas::new(256, 224);
+    let mut clock = FrameClock::new();
     while window.is_open() {
+        let frames = clock.wait();
         let pads = gamepads.update();
         let pad_pressed = |buttons: u16| gamepads.just_pressed & buttons != 0;
         let escape = window.is_key_pressed(Key::Escape, KeyRepeat::No);
@@ -144,7 +149,10 @@ fn main() {
                     screen = Screen::Home;
                     continue;
                 }
-                game.run_frame([keys::buttons(&window) | pads[0], pads[1]], audio.as_mut());
+                let held = [keys::buttons(&window) | pads[0], pads[1]];
+                for _ in 0..frames {
+                    game.run_frame(held, audio.as_mut());
+                }
                 // the picture is always 512 pixels wide, which the window
                 // stretches
                 let (picture, height) = game.picture();

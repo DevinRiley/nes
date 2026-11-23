@@ -81,6 +81,10 @@ impl Audio {
     /// card's rate.
     pub fn play(&mut self, samples: &[i16]) {
         let mut queue = self.queue.lock().unwrap();
+        if queue.is_empty() {
+            // starting, or after running out, with some in hand
+            queue.extend(std::iter::repeat_n(0.0, (QUEUED * self.rate) as usize * 2));
+        }
         let queued = queue.len() as f64 / 2.0 / self.rate;
         // play faster when too much is queued, and slower when too little
         let adjust = (1.0 + (queued - QUEUED) / QUEUED * 0.005).clamp(0.995, 1.005);
