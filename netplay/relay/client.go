@@ -48,6 +48,10 @@ type Options struct {
 	// InputDelay is the netplay input delay for both players, up to 8
 	// frames, which the host chooses
 	InputDelay int
+
+	// Console is which console the game's for, "nes" if it's empty, so
+	// players can't join a room for another
+	Console string
 }
 
 // Connect connects to the relay server at serverURL, a ws:// or wss://
@@ -61,6 +65,9 @@ func Connect(ctx context.Context, serverURL string, options Options) (*Conn, err
 	query := u.Query()
 	if options.Game != 0 {
 		query.Set("game", fmt.Sprintf("%08x", options.Game))
+	}
+	if options.Console != "" {
+		query.Set("console", options.Console)
 	}
 	if options.Room != "" {
 		query.Set("room", options.Room)

@@ -36,5 +36,8 @@ const maxInputDelay = 8
 const (
 	romChunkSize   = 32 * 1024
 	romChunkHeader = 13
-	maxROMSize     = 4 * 1024 * 1024
+	maxROMSize     = 8 * 1024 * 1024
 )
+
+// The console a room is for, if a player doesn't say
+const defaultConsole = "nes"

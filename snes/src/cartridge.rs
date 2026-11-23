@@ -14,6 +14,8 @@
 //! See: https://snes.nesdev.org/wiki/ROM_header and
 //! https://snes.nesdev.org/wiki/Memory_map
 
+use std::sync::Arc;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mapping {
     LoRom,
@@ -24,7 +26,8 @@ pub enum Mapping {
 pub struct Cartridge {
     pub title: String,
     pub mapping: Mapping,
-    rom: Vec<u8>,
+    /// Shared, as saved states don't need copies of it
+    rom: Arc<[u8]>,
     /// Battery-backed save RAM, if the cartridge has any
     pub sram: Vec<u8>,
 }
@@ -71,7 +74,7 @@ impl Cartridge {
         Ok(Cartridge {
             title: title.trim_end().to_string(),
             mapping,
-            rom: rom.to_vec(),
+            rom: rom.into(),
             sram: vec![0; sram_size],
         })
     }

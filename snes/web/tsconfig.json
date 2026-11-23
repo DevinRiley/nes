@@ -10,5 +10,6 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["shell"]
+  "include": ["shell", "../../web/netplay"],
+  "exclude": ["../../web/netplay/*.test.ts"]
 }

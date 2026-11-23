@@ -1,11 +1,12 @@
-// Plays a game: runs the emulator as the clock says, with the keyboard as
-// controller 1, shows and plays the picture and sound it makes, and keeps
-// its save.
+// Plays a game: runs its frames as the clock says, with the keyboard's
+// buttons, on its own or through netplay, as its FrameRunner does, shows
+// and plays the picture and sound it makes, and keeps its save.
 
 import type { AudioOutput } from "./audio.js";
 import { FrameClock } from "./clock.js";
 import type { Emulator } from "./emulator.js";
 import type { Keyboard } from "./input.js";
+import type { FrameRunner } from "./runner.js";
 import type { GameSave } from "./saves.js";
 import type { Video } from "./video.js";
 
@@ -13,8 +14,18 @@ import type { Video } from "./video.js";
 export interface Stats {
   /** Emulator frames run a second */
   fps: number;
-  /** How long the emulator takes to run a frame, in milliseconds */
+  /** How long running a frame takes, including netplay's rollbacks, in milliseconds */
   msPerFrame: number;
+  /** What the runner says about the game, like how netplay's going */
+  status: string;
+}
+
+export interface PlayerOptions {
+  /** Where the sound goes; without it, the game's silent */
+  audio?: AudioOutput;
+  /** The game's save, if it keeps one */
+  save?: GameSave;
+  onStats?: (stats: Stats) => void;
 }
 
 export class Player {
@@ -22,18 +33,17 @@ export class Player {
   private animationFrame: number | undefined;
 
   private framesRun = 0;
-  private emulating = 0;
+  private running = 0;
   private statsSince = performance.now();
 
   constructor(
     private readonly emulator: Emulator,
+    private readonly runner: FrameRunner,
     private readonly video: Video,
     private readonly keyboard: Keyboard,
-    private readonly audio: AudioOutput | undefined,
-    private readonly save: GameSave | undefined,
-    private readonly onStats: (stats: Stats) => void = () => {},
+    private readonly options: PlayerOptions = {},
   ) {
-    this.clock = new FrameClock(audio);
+    this.clock = new FrameClock(options.audio);
   }
 
   start(): void {
@@ -42,47 +52,52 @@ export class Player {
     }
   }
 
-  /** Stops the game, storing its save. */
+  /** Stops the game, storing its save, and leaving netplay. */
   stop(): void {
     if (this.animationFrame !== undefined) {
       cancelAnimationFrame(this.animationFrame);
       this.animationFrame = undefined;
     }
     this.storeSave();
+    this.runner.close();
   }
 
   /** Stores the game's save, if it's changed, as when the page is closed. */
   storeSave(): void {
-    this.save?.storeIfChanged();
+    this.options.save?.storeIfChanged();
   }
 
   private readonly tick = (now: number) => {
     this.animationFrame = requestAnimationFrame(this.tick);
 
-    const frames = this.clock.due(now);
-    for (let i = 0; i < frames; i++) {
-      this.runFrame();
+    let ran = false;
+    for (let due = this.clock.due(now); due > 0; due--) {
+      ran = this.runFrame() || ran;
     }
-    if (frames > 0) {
+    if (ran) {
       this.video.draw(this.emulator.picture());
     }
     this.reportStats(now);
   };
 
-  private runFrame(): void {
-    this.emulator.setButtons(1, this.keyboard.buttons);
+  /** Runs a frame, returning whether one ran, as netplay can wait. */
+  private runFrame(): boolean {
     const start = performance.now();
-    this.emulator.runFrame();
-    this.emulating += performance.now() - start;
+    const ran = this.runner.run(this.keyboard.buttons);
+    if (!ran) {
+      return false;
+    }
+    this.running += performance.now() - start;
     this.framesRun++;
-    this.save?.frameRan();
+    this.options.save?.frameRan();
 
     // the sound is taken every frame, so it doesn't pile up, but only
     // played once the browser lets it start
     const samples = this.emulator.takeAudio();
-    if (this.audio?.running) {
-      this.audio.play(samples);
+    if (this.options.audio?.running) {
+      this.options.audio.play(samples);
     }
+    return true;
   }
 
   private reportStats(now: number): void {
@@ -90,12 +105,13 @@ export class Player {
     if (elapsed < 1000) {
       return;
     }
-    this.onStats({
+    this.options.onStats?.({
       fps: (this.framesRun * 1000) / elapsed,
-      msPerFrame: this.framesRun ? this.emulating / this.framesRun : 0,
+      msPerFrame: this.framesRun ? this.running / this.framesRun : 0,
+      status: this.runner.status(),
     });
     this.framesRun = 0;
-    this.emulating = 0;
+    this.running = 0;
     this.statsSince = now;
   }
 }

@@ -158,6 +158,10 @@ func TestJoiningErrors(t *testing.T) {
 		t.Error("joining with a different game should fail, got", err)
 	}
 
+	if _, err := Connect(ctx, url, Options{Room: host.Room, Game: 1234, Console: "snes"}); err == nil || !strings.Contains(err.Error(), "another console") {
+		t.Error("joining a room for another console should fail, got", err)
+	}
+
 	guest, err := Connect(ctx, url, Options{Room: host.Room, Game: 1234})
 	if err != nil {
 		t.Fatal(err)
@@ -233,4 +237,25 @@ func TestNetplayOverTheRelay(t *testing.T) {
 	if a.Frame == b.Frame && games[0].state != games[1].state {
 		t.Error("the players' games should match")
 	}
+}
+
+func TestHostLeavingBeforeAnyoneJoins(t *testing.T) {
+	url := newServer(t)
+	ctx := testContext(t)
+	host, err := Connect(ctx, url, Options{Game: 1234, InputDelay: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host.Close()
+
+	// the room goes away, rather than waiting for a guest
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		_, err := Connect(ctx, url, Options{Room: host.Room, Game: 1234})
+		if err != nil && strings.Contains(err.Error(), "no room") {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Error("the room should go away when its host leaves")
 }

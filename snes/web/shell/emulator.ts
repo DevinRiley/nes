@@ -53,6 +53,25 @@ export class Emulator {
     this.wasm.runFrame();
   }
 
+  /** Runs a frame without drawing it or keeping its sound, for netplay's rollbacks. */
+  runFrameHeadless(): void {
+    this.wasm.runFrameHeadless();
+  }
+
+  /** Saves the state in a slot, from 0 to 15, and loads it, for netplay's rollbacks. */
+  saveState(slot: number): void {
+    this.wasm.saveState(slot);
+  }
+
+  loadState(slot: number): void {
+    this.wasm.loadState(slot);
+  }
+
+  /** A checksum of the state saved in a slot, to compare with the other player's. */
+  checksum(slot: number): number {
+    return this.wasm.checksum(slot);
+  }
+
   /**
    * The last frame's picture. It's a view of the module's memory, so it's
    * only good until the next frame runs.

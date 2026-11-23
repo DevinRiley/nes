@@ -6,6 +6,7 @@
 mod picture;
 
 use picture::Picture;
+use snes::state::State;
 use snes::{Snes, buttons};
 use wasm_bindgen::prelude::*;
 
@@ -44,6 +45,9 @@ const _: () = assert!(
     "Button's values should match snes::buttons"
 );
 
+/// How many states an Emulator keeps, for netplay to roll back to.
+const STATE_SLOTS: usize = 16;
+
 /// The rate of the sound the emulator makes, in samples per second.
 #[wasm_bindgen(js_name = sampleRate)]
 pub fn sample_rate() -> u32 {
@@ -55,6 +59,8 @@ pub struct Emulator {
     snes: Snes,
     picture: Picture,
     audio: Vec<i16>,
+    /// Saved states, for netplay's rollback
+    states: Vec<Option<State>>,
 }
 
 #[wasm_bindgen]
@@ -67,6 +73,7 @@ impl Emulator {
             snes,
             picture: Picture::default(),
             audio: Vec::new(),
+            states: vec![None; STATE_SLOTS],
         })
     }
 
@@ -89,6 +96,38 @@ impl Emulator {
         self.snes.run_frame();
         let (frame, height, hires) = self.snes.frame();
         self.picture.update(frame, height, hires);
+    }
+
+    /// Runs a frame without drawing it, or keeping its sound, for frames
+    /// nobody will see, like netplay's when it runs frames again after a
+    /// rollback. The last frame's picture stays ready to read.
+    #[wasm_bindgen(js_name = runFrameHeadless)]
+    pub fn run_frame_headless(&mut self) {
+        self.snes.run_frame_headless();
+    }
+
+    /// Saves the console's state in a slot, from 0 to 15.
+    #[wasm_bindgen(js_name = saveState)]
+    pub fn save_state(&mut self, slot: usize) {
+        self.states[slot % STATE_SLOTS] = Some(self.snes.save_state());
+    }
+
+    /// Loads the state saved in a slot.
+    #[wasm_bindgen(js_name = loadState)]
+    pub fn load_state(&mut self, slot: usize) -> Result<(), JsError> {
+        let state = self.states[slot % STATE_SLOTS]
+            .as_ref()
+            .ok_or_else(|| JsError::new("no state saved in that slot"))?;
+        self.snes.load_state(state);
+        Ok(())
+    }
+
+    /// A checksum of the state saved in a slot, to compare with another
+    /// player's, or 0 if there isn't one.
+    pub fn checksum(&self, slot: usize) -> u32 {
+        self.states[slot % STATE_SLOTS]
+            .as_ref()
+            .map_or(0, State::checksum)
     }
 
     /// The picture's size: 256 or 512 pixels wide, and 224 or 239 high.

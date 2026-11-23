@@ -90,10 +90,11 @@ impl Channel {
 }
 
 /// Everything the CPU reaches through its bus.
+#[derive(Clone)]
 pub struct Hardware {
     pub ppu: Ppu,
     pub cartridge: Cartridge,
-    wram: Box<[u8; 0x20000]>,
+    pub(crate) wram: Box<[u8; 0x20000]>,
     wram_address: u32,
 
     /// Master clock cycles since power on
@@ -696,6 +697,7 @@ impl cpu::Bus for Hardware {
     }
 }
 
+#[derive(Clone)]
 pub struct Snes {
     pub cpu: Cpu,
     pub hardware: Hardware,

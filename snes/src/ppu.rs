@@ -13,6 +13,8 @@
 //! See: https://snes.nesdev.org/wiki/PPU_registers and
 //! https://problemkaputt.de/fullsnes.htm
 
+use crate::output::Output;
+
 /// The frame is 512 pixels wide, enough for the high resolution modes.
 /// Lines in the others have each pixel twice.
 pub const WIDTH: usize = 512;
@@ -41,6 +43,11 @@ struct Pixel {
     math: bool,
 }
 
+/// A row of 8 pixels of a sprite's tile, to draw: the sprite, its x, its
+/// tile and attributes, the row of the sprite, and the column of tiles.
+type Sliver = (usize, i16, u16, u8, u16, u16);
+
+#[derive(Clone)]
 pub struct Ppu {
     /// Video memory: 32K 16-bit words of tiles and tilemaps
     pub vram: Box<[u16; 0x8000]>,
@@ -51,7 +58,7 @@ pub struct Ppu {
     pub oam: [u8; 544],
 
     /// The picture, as RGB, a line at a time
-    pub frame: Vec<u32>,
+    pub frame: Output<Vec<u32>>,
     /// Whether any line of the frame is high resolution
     pub frame_hires: bool,
     /// How many lines the frame shows: 224, or 239 with overscan
@@ -134,6 +141,10 @@ pub struct Ppu {
 
     /// Which line the console is on, to know when writes are allowed
     pub line: u16,
+
+    /// Skip drawing, for frames nobody will see, like netplay's when it
+    /// runs frames again after a rollback. The game can't tell.
+    pub headless: bool,
 }
 
 impl Default for Ppu {
@@ -142,7 +153,7 @@ impl Default for Ppu {
             vram: Box::new([0; 0x8000]),
             cgram: [0; 256],
             oam: [0; 544],
-            frame: vec![0; WIDTH * HEIGHT],
+            frame: Output(vec![0; WIDTH * HEIGHT]),
             frame_hires: false,
             frame_height: 224,
             force_blank: true,
@@ -200,6 +211,7 @@ impl Default for Ppu {
             odd_frame: false,
             open_bus: 0,
             line: 0,
+            headless: false,
         }
     }
 }
@@ -551,6 +563,13 @@ impl Ppu {
     pub fn render_line(&mut self, line: u16) {
         let row = line as usize - 1;
         if row >= HEIGHT {
+            return;
+        }
+        if self.headless {
+            // the sprite flags are the only part of drawing a game can see
+            if !self.force_blank && (self.main_layers | self.sub_layers) & (1 << OBJ) != 0 {
+                self.evaluate_sprites(line);
+            }
             return;
         }
         let out = row * WIDTH;
@@ -1046,10 +1065,12 @@ impl Ppu {
         }
     }
 
-    /// Draws the sprites on a line. The PPU can show 32 sprites on a line,
-    /// and 34 rows of 8 pixels of their tiles. Earlier sprites are in
-    /// front of later ones.
-    fn render_sprites(&mut self, line: u16, out: &mut [Pixel; 256]) {
+    /// Finds the sprites on a line, and their tiles' rows of 8 pixels, as
+    /// the PPU does before drawing them. The PPU can show 32 sprites on a
+    /// line, and 34 rows of 8 pixels of their tiles, and sets flags, which
+    /// games can read, when there are more. It returns the rows, the first
+    /// sprites' last, and the first sprite, which is in front.
+    fn evaluate_sprites(&mut self, line: u16) -> (Vec<Sliver>, usize) {
         let sizes = self.sprite_sizes();
         let first = if self.oam_priority {
             (self.oam_reload & 0xFE) as usize >> 1 & 0x7F
@@ -1101,7 +1122,13 @@ impl Ppu {
                 slivers.push((sprite, sliver_x, tile, attributes, sprite_row, tile_column));
             }
         }
+        (slivers, first)
+    }
 
+    /// Draws the sprites on a line. Earlier sprites are in front of later
+    /// ones.
+    fn render_sprites(&mut self, line: u16, out: &mut [Pixel; 256]) {
+        let (slivers, first) = self.evaluate_sprites(line);
         let base = (self.obsel as u16 & 0x07) << 13;
         let second_table = ((self.obsel as u16 >> 3 & 0x03) + 1) << 12;
         // draw the last fetched, the first sprites, last, so they're in

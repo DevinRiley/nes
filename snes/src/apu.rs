@@ -44,8 +44,9 @@ struct Timer {
 }
 
 /// Everything the SPC700 reaches through its bus.
+#[derive(Clone)]
 pub struct ApuBus {
-    ram: Box<[u8; 0x10000]>,
+    pub(crate) ram: Box<[u8; 0x10000]>,
     pub dsp: Dsp,
     dsp_address: u8,
     /// Whether the boot ROM is at $FFC0-$FFFF, or RAM
@@ -173,6 +174,7 @@ impl spc700::Bus for ApuBus {
     }
 }
 
+#[derive(Clone)]
 pub struct Apu {
     pub spc: Spc700,
     pub bus: ApuBus,

@@ -15,6 +15,8 @@
 //! See: https://problemkaputt.de/fullsnes.htm#snesapudspbrrsamples and
 //! blargg's snes_spc, which pinned down how the DSP works in detail
 
+use crate::output::Output;
+
 // Each voice's registers, at the voice's number times $10, plus these
 const VOLL: usize = 0x00;
 const VOLR: usize = 0x01;
@@ -168,6 +170,7 @@ struct Voice {
     hidden_envelope: i32,
 }
 
+#[derive(Clone)]
 pub struct Dsp {
     pub registers: [u8; 128],
     voices: [Voice; 8],
@@ -186,7 +189,11 @@ pub struct Dsp {
     echo_history: [[i32; 2]; 8],
     echo_position: usize,
     /// The samples made since they were last taken, as left and right
-    pub output: Vec<i16>,
+    pub output: Output<Vec<i16>>,
+    /// Make the sound without keeping it, for frames nobody will hear,
+    /// like netplay's when it runs frames again after a rollback. It's
+    /// still made, as the echo writes to the sound system's RAM.
+    pub headless: bool,
 }
 
 fn clamp16(value: i32) -> i32 {
@@ -211,7 +218,8 @@ impl Default for Dsp {
             echo_length: 0,
             echo_history: [[0; 2]; 8],
             echo_position: 0,
-            output: Vec::with_capacity(2048),
+            output: Output(Vec::with_capacity(2048)),
+            headless: false,
         }
     }
 }
@@ -308,7 +316,9 @@ impl Dsp {
             if self.registers[FLG] & 0x40 != 0 {
                 sample = 0;
             }
-            self.output.push(sample as i16);
+            if !self.headless {
+                self.output.push(sample as i16);
+            }
         }
     }
 

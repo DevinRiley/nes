@@ -1,0 +1,15 @@
+{
+  "name": "web-shared",
+  "private": true,
+  "description": "Code the emulators' web pages share, like netplay, which works for any console",
+  "type": "module",
+  "scripts": {
+    "check": "tsc",
+    "test": "esbuild netplay/*.test.ts --bundle --platform=node --format=esm --outdir=.test-build --log-level=warning && node --test .test-build/*.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
