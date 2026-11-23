@@ -38,6 +38,14 @@ func (s *audioStream) Push(sample float32) {
 	s.length++
 }
 
+// Clear drops the buffered samples, and goes quiet.
+func (s *audioStream) Clear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.length = 0
+	s.last = 0
+}
+
 // Len returns the number of buffered samples.
 func (s *audioStream) Len() int {
 	s.mu.Lock()

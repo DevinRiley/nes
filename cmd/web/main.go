@@ -4,6 +4,7 @@
 // page (index.html) lets the player choose a ROM, and how to play: alone,
 // or hosting or joining a netplay game, where the player joining can borrow
 // the host's ROM. It passes those to startNES, which this program defines.
+// Escape ends the game, and shows the page's picker again.
 //
 // To build it and try it locally, run go run ./cmd/webserver.
 package main
@@ -23,19 +24,8 @@ import (
 )
 
 func main() {
-	for {
-		choice := waitForChoice()
-		options, err := setUp(choice)
-		if err != nil {
-			callPage("showError", err.Error())
-			continue
-		}
-
-		callPage("hidePicker")
-		if err := frontend.Run(options.console, options.Options); err != nil {
-			log.Println(err)
-		}
-		return
+	if err := frontend.Run(newPageHome(), 0); err != nil {
+		log.Println(err)
 	}
 }
 
@@ -48,16 +38,14 @@ type choice struct {
 	inputDelay int // the netplay input delay, when hosting
 }
 
-type game struct {
-	frontend.Options
-	console *nes.Console
-}
-
-func setUp(c choice) (game, error) {
+// setUp sets up the game chosen on the page, which, for netplay, connects
+// to the relay, and for the player joining without a ROM, waits to borrow
+// the host's.
+func setUp(c choice) (*frontend.Play, error) {
 	ctx := context.Background()
 	room := strings.ToUpper(strings.TrimSpace(c.room))
 	if c.mode == "join" && room == "" {
-		return game{}, errors.New("Enter the room code to join")
+		return nil, errors.New("Enter the room code to join")
 	}
 
 	// a player joining without a ROM borrows the host's, once the game
@@ -66,46 +54,48 @@ func setUp(c choice) (game, error) {
 	if c.rom == nil {
 		var err error
 		if conn, err = relay.Connect(ctx, relayURL(), relay.Options{Room: room}); err != nil {
-			return game{}, err
+			return nil, err
 		}
 		callPage("showStatus", "Waiting for the host to start the game...")
 		if c.rom, err = conn.WaitForStart(ctx, nil); err != nil {
-			return game{}, err
+			return nil, err
 		}
 		c.name = "Room " + room
 	}
 
 	rom, err := nes.ParseROM(bytes.NewReader(c.rom))
 	if err != nil {
-		return game{}, err
+		return nil, err
 	}
 	console, err := nes.NewConsole(rom)
 	if err != nil {
-		return game{}, err
+		return nil, err
 	}
-	g := game{frontend.Options{Title: c.name}, console}
+	g := &frontend.Play{Console: console, Options: frontend.Options{Title: c.name}}
 
 	switch {
 	case conn != nil:
-		g.Netplay = &frontend.Netplay{
+		g.Options.Netplay = &frontend.Netplay{
 			Start: func() (netplay.Transport, netplay.Options, error) { return conn, sessionOptions(conn), nil },
+			Close: func() { conn.Close() },
 		}
 	case c.mode == "host" || c.mode == "join":
 		options := relay.Options{Room: room, Game: console.GameChecksum(), InputDelay: c.inputDelay}
 		if conn, err = relay.Connect(ctx, relayURL(), options); err != nil {
-			return g, err
+			return nil, err
 		}
 		waiting := "Waiting for the game to start"
 		if room == "" {
 			waiting = "Room " + conn.Room + "\nWaiting for player 2 to join"
 		}
-		g.Netplay = &frontend.Netplay{
+		g.Options.Netplay = &frontend.Netplay{
 			Start: func() (netplay.Transport, netplay.Options, error) {
 				// lend the ROM, if the other player is borrowing it
 				_, err := conn.WaitForStart(ctx, c.rom)
 				return conn, sessionOptions(conn), err
 			},
 			Waiting: waiting,
+			Close:   func() { conn.Close() },
 		}
 	}
 	return g, nil
@@ -125,28 +115,6 @@ func relayURL() string {
 		scheme = "wss://"
 	}
 	return scheme + location.Get("host").String() + "/relay"
-}
-
-// waitForChoice defines startNES(name, rom, mode, room, inputDelay) for
-// the page to call with a ROM file's name and contents as a Uint8Array, or
-// null to borrow the host's, and how to play, and waits for it.
-func waitForChoice() choice {
-	choices := make(chan choice, 1)
-	start := js.FuncOf(func(this js.Value, args []js.Value) interface{} {
-		var rom []byte
-		if !args[1].IsNull() {
-			rom = make([]byte, args[1].Get("length").Int())
-			js.CopyBytesToGo(rom, args[1])
-		}
-		choices <- choice{args[0].String(), rom, args[2].String(), args[3].String(), args[4].Int()}
-		return nil
-	})
-	js.Global().Set("startNES", start)
-
-	c := <-choices
-	js.Global().Delete("startNES")
-	start.Release()
-	return c
 }
 
 // callPage calls one of the page's functions, if it has it.

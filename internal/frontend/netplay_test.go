@@ -31,7 +31,7 @@ func TestNetplayMatch(t *testing.T) {
 	a, b := make(chan []byte, 1000), make(chan []byte, 1000)
 	ends := []pipe{{in: a, out: b}, {in: b, out: a}}
 
-	var games [2]*Game
+	var games [2]*game
 	for i := range games {
 		player, end := i, ends[i]
 		games[i] = newGame(newTestConsole(t), Options{Netplay: &Netplay{
@@ -39,7 +39,7 @@ func TestNetplayMatch(t *testing.T) {
 				return end, netplay.Options{Player: player, InputDelay: 2}, nil
 			},
 			Waiting: "waiting",
-		}})
+		}}, &audioStream{})
 	}
 
 	for update := 0; update < 300; update++ {

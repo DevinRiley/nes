@@ -16,8 +16,8 @@ func newTestConsole(t *testing.T) *nes.Console {
 }
 
 func TestGameCropsOverscan(t *testing.T) {
-	game := newGame(newTestConsole(t), Options{})
-	if width, height := game.Layout(0, 0); width != 256 || height != 224 {
+	game := newGame(newTestConsole(t), Options{}, &audioStream{})
+	if width, height := (&app{game: game}).Layout(0, 0); width != 256 || height != 224 {
 		t.Errorf("expected 256x224 without overscan, got %dx%d", width, height)
 	}
 
@@ -30,8 +30,8 @@ func TestGameCropsOverscan(t *testing.T) {
 }
 
 func TestGameShowsOverscan(t *testing.T) {
-	game := newGame(newTestConsole(t), Options{Overscan: true})
-	if width, height := game.Layout(0, 0); width != 256 || height != 240 {
+	game := newGame(newTestConsole(t), Options{Overscan: true}, &audioStream{})
+	if width, height := (&app{game: game}).Layout(0, 0); width != 256 || height != 240 {
 		t.Errorf("expected 256x240 with overscan, got %dx%d", width, height)
 	}
 }

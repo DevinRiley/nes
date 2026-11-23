@@ -16,6 +16,10 @@ type Netplay struct {
 	// until it returns, the window shows Waiting.
 	Start   func() (netplay.Transport, netplay.Options, error)
 	Waiting string
+
+	// Close, if set, is called when the player quits the game, to leave
+	// it, even while Start is still waiting for the other player.
+	Close func()
 }
 
 // match is a netplay game in progress, or waiting to start.
@@ -33,7 +37,7 @@ type startResult struct {
 	err       error
 }
 
-func (g *Game) startMatch(options Netplay) {
+func (g *game) startMatch(options Netplay) {
 	m := &match{options: options, started: make(chan startResult, 1)}
 	g.match = m
 	go func() {
@@ -42,9 +46,16 @@ func (g *Game) startMatch(options Netplay) {
 	}()
 }
 
+// close leaves the match.
+func (m *match) close() {
+	if m.options.Close != nil {
+		m.options.Close()
+	}
+}
+
 // runMatchFrames runs as many frames of the match as it takes to refill
 // the audio buffer, like runFrames, once it's started.
-func (g *Game) runMatchFrames() int {
+func (g *game) runMatchFrames() int {
 	m := g.match
 	if m.session == nil && m.err == nil {
 		select {
@@ -82,7 +93,7 @@ func (g *Game) runMatchFrames() int {
 
 // matchStatus is what to show about the match: why it ended, that it's
 // waiting to start, or with the stats shown, how netplay is going.
-func (g *Game) matchStatus() string {
+func (g *game) matchStatus() string {
 	m := g.match
 	switch {
 	case m.err != nil:

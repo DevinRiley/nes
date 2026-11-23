@@ -25,6 +25,8 @@
   #picker {
     position: fixed;
     inset: 0;
+    /* over the game's canvas, which stays on the page between games */
+    z-index: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -152,7 +154,7 @@
     <button id="join" class="secondary" disabled>Join a game</button>
   </div>
   <p id="error"></p>
-  <p class="keys">Arrows to move, X is A, Z is B, Enter is Start, right Shift is Select, F3 toggles the speed readout</p>
+  <p class="keys">Arrows to move, X is A, Z is B, Enter is Start, right Shift is Select, F3 toggles the speed readout, and Escape quits back here</p>
   <p class="keys">Got a Super Nintendo game? <a href="snes/">Play it here</a></p>
 </div>
 <dialog id="joining">
@@ -191,6 +193,13 @@
 
   function hidePicker() {
     picker.hidden = true;
+  }
+
+  // After a game, Escape brings the picker back, to choose another
+  function showPicker() {
+    picker.hidden = false;
+    showStatus("");
+    enableButtons();
   }
 
   // Playing and hosting need a ROM; joining can borrow the host's
