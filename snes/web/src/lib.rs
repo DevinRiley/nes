@@ -109,6 +109,21 @@ impl Emulator {
         self.picture.rgba.as_ptr()
     }
 
+    /// A copy of the game's save, the cartridge's battery backed RAM. It's
+    /// empty for games without one.
+    #[wasm_bindgen(js_name = saveRam)]
+    pub fn save_ram(&self) -> Vec<u8> {
+        self.snes.save_ram().to_vec()
+    }
+
+    /// Loads the game's save, before running any frames.
+    #[wasm_bindgen(js_name = loadSaveRam)]
+    pub fn load_save_ram(&mut self, data: &[u8]) -> Result<(), JsError> {
+        self.snes
+            .load_save_ram(data)
+            .map_err(|err| JsError::new(&err))
+    }
+
     /// The sound made since the last call, as 16-bit stereo samples, left
     /// then right, at sampleRate().
     #[wasm_bindgen(js_name = takeAudio)]

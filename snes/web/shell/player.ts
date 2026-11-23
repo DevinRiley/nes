@@ -1,10 +1,12 @@
 // Plays a game: runs the emulator as the clock says, with the keyboard as
-// controller 1, and shows and plays the picture and sound it makes.
+// controller 1, shows and plays the picture and sound it makes, and keeps
+// its save.
 
 import type { AudioOutput } from "./audio.js";
 import { FrameClock } from "./clock.js";
 import type { Emulator } from "./emulator.js";
 import type { Keyboard } from "./input.js";
+import type { GameSave } from "./saves.js";
 import type { Video } from "./video.js";
 
 /** How the player's keeping up, over the last second */
@@ -28,6 +30,7 @@ export class Player {
     private readonly video: Video,
     private readonly keyboard: Keyboard,
     private readonly audio: AudioOutput | undefined,
+    private readonly save: GameSave | undefined,
     private readonly onStats: (stats: Stats) => void = () => {},
   ) {
     this.clock = new FrameClock(audio);
@@ -39,11 +42,18 @@ export class Player {
     }
   }
 
+  /** Stops the game, storing its save. */
   stop(): void {
     if (this.animationFrame !== undefined) {
       cancelAnimationFrame(this.animationFrame);
       this.animationFrame = undefined;
     }
+    this.storeSave();
+  }
+
+  /** Stores the game's save, if it's changed, as when the page is closed. */
+  storeSave(): void {
+    this.save?.storeIfChanged();
   }
 
   private readonly tick = (now: number) => {
@@ -65,6 +75,7 @@ export class Player {
     this.emulator.runFrame();
     this.emulating += performance.now() - start;
     this.framesRun++;
+    this.save?.frameRan();
 
     // the sound is taken every frame, so it doesn't pile up, but only
     // played once the browser lets it start

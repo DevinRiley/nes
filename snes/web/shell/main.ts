@@ -7,6 +7,7 @@ import { Emulator } from "./emulator.js";
 import { Keyboard } from "./input.js";
 import { Player, type Stats } from "./player.js";
 import { pickRoms, type Rom } from "./rom-picker.js";
+import { GameSave, SaveStore } from "./saves.js";
 import { Video } from "./video.js";
 
 function element<T extends HTMLElement>(id: string): T {
@@ -22,6 +23,7 @@ const status = element<HTMLElement>("status");
 const params = new URLSearchParams(location.search);
 const video = new Video(element<HTMLCanvasElement>("screen"));
 const keyboard = new Keyboard();
+const saves = new SaveStore();
 let player: Player | undefined;
 let audio: AudioOutput | undefined;
 
@@ -71,10 +73,17 @@ async function play(rom: Rom): Promise<void> {
   }
   audio?.resume();
 
+  // the game's save, if it has save RAM; it can fail, and the game plays
+  // without saving
+  const save = await GameSave.load(emulator, rom.data, saves).catch((err) => {
+    console.warn("Playing without saving:", err);
+    return undefined;
+  });
+
   const showStats = (stats: Stats) => {
     status.textContent = `${title} · ${stats.fps.toFixed(0)} fps · ${stats.msPerFrame.toFixed(1)} ms/frame · Escape to quit`;
   };
-  player = new Player(emulator, video, keyboard, audio, showStats);
+  player = new Player(emulator, video, keyboard, audio, save, showStats);
   player.start();
 }
 
@@ -89,6 +98,14 @@ window.addEventListener("keydown", (event) => {
   }
 });
 window.addEventListener("pointerdown", () => audio?.resume());
+
+// store the save when the page is hidden or closed
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    player?.storeSave();
+  }
+});
+window.addEventListener("pagehide", () => player?.storeSave());
 
 // a ROM can also be loaded from a URL, as ?rom=game.sfc, for testing
 const romUrl = params.get("rom");

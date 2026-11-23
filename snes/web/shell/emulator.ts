@@ -64,6 +64,16 @@ export class Emulator {
     return { pixels, width, height };
   }
 
+  /** A copy of the game's save, the cartridge's battery backed RAM: empty for games without one. */
+  saveRam(): Uint8Array {
+    return this.wasm.saveRam();
+  }
+
+  /** Loads the game's save, before running any frames. */
+  loadSaveRam(data: Uint8Array): void {
+    this.wasm.loadSaveRam(data);
+  }
+
   /** The sound made since the last call: stereo 16-bit samples, left then right. */
   takeAudio(): Int16Array {
     return this.wasm.takeAudio();

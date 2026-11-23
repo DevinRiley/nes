@@ -18,6 +18,7 @@ mod audio;
 mod game;
 mod keys;
 mod menu;
+mod save;
 mod text;
 
 use audio::Audio;
@@ -127,6 +128,7 @@ fn main() {
             }
             Screen::Playing(game) => {
                 if escape {
+                    game.close();
                     if let Some(audio) = &mut audio {
                         audio.clear();
                     }
@@ -147,5 +149,10 @@ fn main() {
                 }
             }
         }
+    }
+
+    // closing the window mid-game ends it, storing its save
+    if let Screen::Playing(game) = &mut screen {
+        game.close();
     }
 }

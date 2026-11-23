@@ -1,6 +1,8 @@
-//! A game being played: the emulator, and how fast it's keeping up.
+//! A game being played: the emulator, its save, and how fast it's
+//! keeping up.
 
 use crate::audio::Audio;
+use crate::save::SaveFile;
 use snes::{Snes, ppu};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -8,6 +10,7 @@ use std::time::{Duration, Instant};
 pub struct Game {
     snes: Snes,
     pub title: String,
+    save: Option<SaveFile>,
     samples: Vec<i16>,
 
     /// How long the emulator has taken over frames, for the stats
@@ -19,7 +22,8 @@ pub struct Game {
 impl Game {
     pub fn open(path: &Path) -> Result<Game, String> {
         let rom = std::fs::read(path).map_err(|err| format!("{}: {err}", path.display()))?;
-        let snes = Snes::new(&rom)?;
+        let mut snes = Snes::new(&rom)?;
+        let save = SaveFile::load(path, &mut snes);
         let title = match snes.hardware.cartridge.title.trim() {
             "" => path
                 .file_stem()
@@ -31,6 +35,7 @@ impl Game {
         Ok(Game {
             snes,
             title,
+            save,
             samples: Vec::new(),
             emulating: Duration::ZERO,
             frames: 0,
@@ -46,10 +51,21 @@ impl Game {
         self.emulating += start.elapsed();
         self.frames += 1;
 
+        if let Some(save) = &mut self.save {
+            save.frame_ran(&self.snes);
+        }
+
         self.samples.clear();
         self.snes.take_audio(&mut self.samples);
         if let Some(audio) = audio {
             audio.play(&self.samples);
+        }
+    }
+
+    /// Ends the game, storing its save.
+    pub fn close(&mut self) {
+        if let Some(save) = &mut self.save {
+            save.store_if_changed(&self.snes);
         }
     }
 

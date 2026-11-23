@@ -731,6 +731,28 @@ impl Snes {
         self.hardware.sync_apu();
     }
 
+    /// The game's save: the cartridge's battery backed RAM, where games
+    /// like Super Mario World save the player's progress. It's empty for
+    /// games without one.
+    pub fn save_ram(&self) -> &[u8] {
+        &self.hardware.cartridge.sram
+    }
+
+    /// Loads the game's save, from save_ram, before the game reads it, so
+    /// before running any frames.
+    pub fn load_save_ram(&mut self, data: &[u8]) -> Result<(), String> {
+        let sram = &mut self.hardware.cartridge.sram;
+        if data.len() != sram.len() {
+            return Err(format!(
+                "this game's save is {} bytes, not {}",
+                sram.len(),
+                data.len()
+            ));
+        }
+        sram.copy_from_slice(data);
+        Ok(())
+    }
+
     /// Moves the sound made since the last call into out, as 16-bit
     /// samples, left then right, at 32kHz.
     pub fn take_audio(&mut self, out: &mut Vec<i16>) {
@@ -747,5 +769,42 @@ impl Snes {
     pub fn frame(&self) -> (&[u32], usize, bool) {
         let ppu = &self.hardware.ppu;
         (&ppu.frame, ppu.frame_height, ppu.frame_hires)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A LoROM with 8KB of save RAM, whose code writes $42 to the start of
+    /// it, then loops.
+    fn rom_with_save() -> Vec<u8> {
+        let mut rom = vec![0u8; 0x8000];
+        // LDA #$42, STA $700000, BRA -2
+        rom[..8].copy_from_slice(&[0xA9, 0x42, 0x8F, 0x00, 0x00, 0x70, 0x80, 0xFE]);
+        let header = 0x7FC0;
+        rom[header..header + 4].copy_from_slice(b"TEST");
+        rom[header + 0x15] = 0x20; // LoROM
+        rom[header + 0x18] = 3; // 1KB << 3, 8KB of save RAM
+        rom[header + 0x1C..header + 0x20].copy_from_slice(&[0xFF, 0xFF, 0x00, 0x00]);
+        rom[0x7FFC..0x7FFE].copy_from_slice(&[0x00, 0x80]); // reset to $8000
+        rom
+    }
+
+    #[test]
+    fn saves() {
+        let mut snes = Snes::new(&rom_with_save()).unwrap();
+        assert_eq!(snes.save_ram().len(), 8 * 1024);
+        snes.run_frame();
+        assert_eq!(snes.save_ram()[0], 0x42, "the game should have saved");
+
+        let save = snes.save_ram().to_vec();
+        let mut fresh = Snes::new(&rom_with_save()).unwrap();
+        fresh.load_save_ram(&save).unwrap();
+        assert_eq!(fresh.save_ram()[0], 0x42);
+        assert!(
+            fresh.load_save_ram(&[0; 10]).is_err(),
+            "a save of the wrong size should be rejected"
+        );
     }
 }
