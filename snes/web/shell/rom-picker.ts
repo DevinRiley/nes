@@ -16,6 +16,8 @@ export function pickRoms(input: HTMLInputElement, dropZone: HTMLElement, chosen:
 
   input.addEventListener("change", () => {
     const file = input.files?.[0];
+    // cleared, so choosing the same file again still counts as a change
+    input.value = "";
     if (file) {
       void read(file);
     }

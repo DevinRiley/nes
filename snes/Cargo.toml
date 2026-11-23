@@ -6,14 +6,13 @@ edition = "2024"
 [dependencies]
 
 [dev-dependencies]
-cpal = "0.18.2"
-minifb = "0.29.0"
 png = "0.18.1"
 serde_json = "1.0.154"
 
-# the browser version, which builds the emulator into WebAssembly
+# the desktop player, and the browser version, which builds the emulator
+# into WebAssembly
 [workspace]
-members = ["web"]
+members = ["desktop", "web"]
 
 # optimizing the dependencies makes the debug builds fast enough to play
 [profile.dev.package."*"]

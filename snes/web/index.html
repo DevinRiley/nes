@@ -30,6 +30,25 @@
     outline: 4px dashed var(--pink);
     outline-offset: -1rem;
   }
+  section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+  }
+  /* the home screen, or the game, depending on whether a game is playing */
+  body.playing #home, body:not(.playing) #game {
+    display: none;
+  }
+  h1 {
+    margin: 2rem 0 1rem;
+    color: var(--pink);
+  }
+  .keys a {
+    color: var(--pink);
+    font-weight: 700;
+  }
   /* the SNES's picture is 8:7, shown 3 times its size, or smaller to fit */
   #screen {
     width: min(768px, 100%);
@@ -49,7 +68,7 @@
   input[type=file] {
     display: none;
   }
-  #status, .keys {
+  #status, #message, .keys {
     color: var(--muted);
     font-size: 0.9rem;
     text-align: center;
@@ -57,10 +76,17 @@
 </style>
 </head>
 <body>
-<canvas id="screen" width="256" height="224"></canvas>
-<p id="status">Choose a ROM, or drop a .sfc or .smc file here</p>
-<label>Choose a ROM<input type="file" id="rom" accept=".sfc,.smc"></label>
-<p class="keys">Arrows to move, X is A, Z is B, S is X, A is Y, Q and W are L and R, Enter is Start, right Shift is Select</p>
+<section id="home">
+  <h1>Super Nintendo</h1>
+  <label>Choose a ROM<input type="file" id="rom" accept=".sfc,.smc"></label>
+  <p id="message">or drop a .sfc or .smc file here</p>
+  <p class="keys">Arrows to move, X is A, Z is B, S is X, A is Y, Q and W are L and R, Enter is Start, right Shift is Select, and Escape quits back here</p>
+  <p class="keys"><a href="../">Back to the NES</a></p>
+</section>
+<section id="game">
+  <canvas id="screen" width="256" height="224"></canvas>
+  <p id="status"></p>
+</section>
 <script type="module" src="main.js"></script>
 </body>
 </html>
