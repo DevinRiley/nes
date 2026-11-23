@@ -44,7 +44,7 @@ func TestNetplayMatch(t *testing.T) {
 
 	for update := 0; update < 300; update++ {
 		for i, g := range games {
-			g.buttons = byte(update / 20 * (i + 1))
+			g.buttons[0] = byte(update / 20 * (i + 1))
 			g.runFrames()
 			// the audio player plays what was made
 			g.audio.Read(make([]byte, 4*g.audio.Len()))

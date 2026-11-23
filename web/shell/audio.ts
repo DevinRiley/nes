@@ -26,7 +26,7 @@ export class AudioOutput {
   static async start(sampleRate: number): Promise<AudioOutput> {
     const context = new AudioContext({ sampleRate, latencyHint: "interactive" });
     await context.audioWorklet.addModule(new URL("./audio-worklet.js", import.meta.url));
-    const node = new AudioWorkletNode(context, "snes-output", { outputChannelCount: [2] });
+    const node = new AudioWorkletNode(context, "emulator-output", { outputChannelCount: [2] });
     node.connect(context.destination);
     return new AudioOutput(context, node);
   }

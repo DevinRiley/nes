@@ -10,6 +10,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
+
+	"github.com/DevinRiley/nes"
 )
 
 // Menu is a home screen that lists the ROMs in a directory, to choose one
@@ -77,11 +79,12 @@ func (m *Menu) Update() (*Play, error) {
 	switch {
 	case inpututil.IsKeyJustPressed(ebiten.KeyEscape):
 		return nil, ebiten.Termination
-	case repeating(ebiten.KeyArrowUp):
+	case repeating(ebiten.KeyArrowUp), gamepadJustPressed(nes.ButtonUp):
 		m.move(-1)
-	case repeating(ebiten.KeyArrowDown):
+	case repeating(ebiten.KeyArrowDown), gamepadJustPressed(nes.ButtonDown):
 		m.move(1)
-	case inpututil.IsKeyJustPressed(ebiten.KeyEnter), inpututil.IsKeyJustPressed(ebiten.KeyX):
+	case inpututil.IsKeyJustPressed(ebiten.KeyEnter), inpututil.IsKeyJustPressed(ebiten.KeyX),
+		gamepadJustPressed(nes.ButtonA), gamepadJustPressed(nes.ButtonStart):
 		return m.choose(), nil
 	}
 	return nil, nil

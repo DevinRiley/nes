@@ -76,7 +76,8 @@ func (g *game) runMatchFrames() int {
 	frames := 0
 	for frames < maxFramesPerUpdate && g.audio.Len() < audioBufferTarget {
 		start := time.Now()
-		ran, err := m.session.Update(g.buttons)
+		// both controllers here are the one player's
+		ran, err := m.session.Update(g.buttons[0] | g.buttons[1])
 		if err != nil {
 			m.err = err
 			break

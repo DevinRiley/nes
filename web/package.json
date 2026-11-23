@@ -1,11 +1,12 @@
 {
-  "name": "web-shared",
+  "name": "web",
   "private": true,
-  "description": "Code the emulators' web pages share, like netplay, which works for any console",
+  "description": "The emulators' web pages: a shell they share, and netplay, which work for any console",
   "type": "module",
   "scripts": {
     "check": "tsc",
-    "test": "esbuild netplay/*.test.ts --bundle --platform=node --format=esm --outdir=.test-build --log-level=warning && node --test .test-build/*.test.js"
+    "build": "node build.mjs",
+    "test": "esbuild netplay/*.test.ts shell/*.test.ts --bundle --platform=node --format=esm --outdir=.test-build --entry-names=[name] --log-level=warning && node --test .test-build/*.test.js"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

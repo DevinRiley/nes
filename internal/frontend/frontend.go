@@ -1,8 +1,7 @@
-// Package frontend plays the console in an Ebitengine window, or in a
-// canvas on a web page when built for WebAssembly. It shows a home screen,
-// where a game is chosen, then plays it: it draws the frames, plays the
-// audio, reads the keyboard, and paces the emulation, until Escape goes
-// back home.
+// Package frontend plays the console in an Ebitengine window. It shows a
+// home screen, where a game is chosen, then plays it: it draws the frames,
+// plays the audio, reads the keyboard, and paces the emulation, until
+// Escape goes back home. On the web, web/shell does this instead.
 package frontend
 
 import (

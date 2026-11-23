@@ -1,11 +1,11 @@
-// Plays a game: runs its frames as the clock says, with the keyboard's
-// buttons, on its own or through netplay, as its FrameRunner does, shows
+// Plays a game: runs its frames as the clock says, with the
+// controllers' buttons, on its own or through netplay, as its FrameRunner does, shows
 // and plays the picture and sound it makes, and keeps its save.
 
 import type { AudioOutput } from "./audio.js";
 import { FrameClock } from "./clock.js";
+import type { Controllers } from "./controllers.js";
 import type { Emulator } from "./emulator.js";
-import type { Keyboard } from "./input.js";
 import type { FrameRunner } from "./runner.js";
 import type { GameSave } from "./saves.js";
 import type { Video } from "./video.js";
@@ -18,9 +18,13 @@ export interface Stats {
   msPerFrame: number;
   /** What the runner says about the game, like how netplay's going */
   status: string;
+  /** Why the game stopped, if it has */
+  stopped: string;
 }
 
 export interface PlayerOptions {
+  /** The console's frames a second */
+  frameRate: number;
   /** Where the sound goes; without it, the game's silent */
   audio?: AudioOutput;
   /** The game's save, if it keeps one */
@@ -40,10 +44,10 @@ export class Player {
     private readonly emulator: Emulator,
     private readonly runner: FrameRunner,
     private readonly video: Video,
-    private readonly keyboard: Keyboard,
-    private readonly options: PlayerOptions = {},
+    private readonly controllers: Controllers,
+    private readonly options: PlayerOptions,
   ) {
-    this.clock = new FrameClock(options.audio);
+    this.clock = new FrameClock(options.frameRate, options.audio);
   }
 
   start(): void {
@@ -52,7 +56,7 @@ export class Player {
     }
   }
 
-  /** Stops the game, storing its save, and leaving netplay. */
+  /** Stops the game for good, storing its save, and leaving netplay. */
   stop(): void {
     if (this.animationFrame !== undefined) {
       cancelAnimationFrame(this.animationFrame);
@@ -60,6 +64,7 @@ export class Player {
     }
     this.storeSave();
     this.runner.close();
+    this.emulator.close();
   }
 
   /** Stores the game's save, if it's changed, as when the page is closed. */
@@ -83,7 +88,7 @@ export class Player {
   /** Runs a frame, returning whether one ran, as netplay can wait. */
   private runFrame(): boolean {
     const start = performance.now();
-    const ran = this.runner.run(this.keyboard.buttons);
+    const ran = this.runner.run(this.controllers.read());
     if (!ran) {
       return false;
     }
@@ -109,6 +114,7 @@ export class Player {
       fps: (this.framesRun * 1000) / elapsed,
       msPerFrame: this.framesRun ? this.running / this.framesRun : 0,
       status: this.runner.status(),
+      stopped: this.runner.stopped(),
     });
     this.framesRun = 0;
     this.running = 0;

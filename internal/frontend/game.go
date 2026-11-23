@@ -25,7 +25,7 @@ const (
 	visibleLines  = nes.ScreenHeight - 2*overscanLines
 )
 
-// Keyboard controls for controller 1
+// Keyboard controls for controller 1, with the first gamepad
 var keyBindings = map[ebiten.Key]byte{
 	ebiten.KeyX:          nes.ButtonA,
 	ebiten.KeyZ:          nes.ButtonB,
@@ -76,9 +76,9 @@ type game struct {
 	options Options
 	stats   stats
 
-	buttons byte   // the buttons held on the keyboard
-	match   *match // the netplay game, if there is one
-	saver   *saver // keeps the game's save, if it has one
+	buttons [2]byte // the buttons held on each controller
+	match   *match  // the netplay game, if there is one
+	saver   *saver  // keeps the game's save, if it has one
 }
 
 // newGame starts playing a console, with its audio going to stream.
@@ -116,10 +116,10 @@ func (g *game) close() {
 }
 
 func (g *game) update() error {
-	g.buttons = 0
+	g.buttons = gamepadButtons()
 	for key, button := range keyBindings {
 		if ebiten.IsKeyPressed(key) {
-			g.buttons |= button
+			g.buttons[0] |= button
 		}
 	}
 
@@ -160,7 +160,8 @@ func (g *game) runFrames() int {
 		return g.runMatchFrames()
 	}
 
-	g.console.SetButtons(1, g.buttons)
+	g.console.SetButtons(1, g.buttons[0])
+	g.console.SetButtons(2, g.buttons[1])
 	frames := 0
 	for frames < maxFramesPerUpdate && g.audio.Len() < audioBufferTarget {
 		start := time.Now()

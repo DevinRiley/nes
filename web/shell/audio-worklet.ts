@@ -56,4 +56,4 @@ class Output extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor("snes-output", Output);
+registerProcessor("emulator-output", Output);

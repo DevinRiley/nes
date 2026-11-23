@@ -1,6 +1,7 @@
 // The home screen: choosing a ROM, and how to play it: alone, hosting a
 // netplay game, or joining one, with a ROM or borrowing the host's.
 
+import type { Console } from "./emulator.js";
 import { pickRoms, type Rom } from "./rom-picker.js";
 
 /** What the home screen asks the page to do */
@@ -31,8 +32,16 @@ export class Home {
   private readonly dialog = element<HTMLDialogElement>("joining");
   private readonly room = element<HTMLInputElement>("room");
 
-  constructor(actions: HomeActions) {
-    pickRoms(element<HTMLInputElement>("rom"), document.body, (rom) => {
+  constructor(console: Console, actions: HomeActions) {
+    const extensions = console.extensions.join(" or ");
+    element<HTMLElement>("console").textContent = console.name;
+    element<HTMLElement>("keys").textContent = `${console.keyHelp}, F3 shows the speed, and Escape quits back here`;
+    element<HTMLElement>("other").textContent = console.other.text;
+    element<HTMLAnchorElement>("other-link").href = console.other.href;
+    this.romName.textContent = `or drop a ${extensions} file here. To join a game, you can borrow the host's.`;
+    const input = element<HTMLInputElement>("rom");
+    input.accept = console.extensions.join(",");
+    pickRoms(input, document.body, (rom) => {
       this.rom = rom;
       this.romName.textContent = rom.name;
       this.showError("");

@@ -43,9 +43,11 @@ impl Game {
         })
     }
 
-    /// Runs a frame, with buttons held on controller 1, and plays its sound.
-    pub fn run_frame(&mut self, buttons: u16, audio: Option<&mut Audio>) {
-        self.snes.set_buttons(1, buttons);
+    /// Runs a frame, with the buttons held on each controller, and plays its
+    /// sound.
+    pub fn run_frame(&mut self, buttons: [u16; 2], audio: Option<&mut Audio>) {
+        self.snes.set_buttons(1, buttons[0]);
+        self.snes.set_buttons(2, buttons[1]);
         let start = Instant::now();
         self.snes.run_frame();
         self.emulating += start.elapsed();

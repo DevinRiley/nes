@@ -1,4 +1,5 @@
-//! Plays SNES games in a window, with the keyboard as controller 1:
+//! Plays SNES games in a window, with gamepads, the second as controller 2,
+//! or the keyboard as controller 1:
 //!
 //! ```sh
 //! cargo run --release -p snes-desktop -- [--roms dir] [game.sfc]
@@ -16,6 +17,7 @@
 
 mod audio;
 mod game;
+mod gamepads;
 mod keys;
 mod menu;
 mod save;
@@ -23,9 +25,10 @@ mod text;
 
 use audio::Audio;
 use game::Game;
+use gamepads::Gamepads;
 use menu::Menu;
 use minifb::{Key, KeyRepeat, ScaleMode, Window, WindowOptions};
-use snes::ppu;
+use snes::{buttons, ppu};
 use std::path::PathBuf;
 use text::Canvas;
 
@@ -69,6 +72,7 @@ fn main() {
     let mut audio = Audio::open()
         .map_err(|err| eprintln!("playing without sound: {err}"))
         .ok();
+    let mut gamepads = Gamepads::open();
     let mut menu = Menu::new(args.roms);
     menu.refresh();
     let mut screen = match &args.game {
@@ -97,20 +101,23 @@ fn main() {
 
     let mut canvas = Canvas::new(256, 224);
     while window.is_open() {
+        let pads = gamepads.update();
+        let pad_pressed = |buttons: u16| gamepads.just_pressed & buttons != 0;
         let escape = window.is_key_pressed(Key::Escape, KeyRepeat::No);
         match &mut screen {
             Screen::Home => {
                 if escape {
                     break;
                 }
-                if window.is_key_pressed(Key::Up, KeyRepeat::Yes) {
+                if window.is_key_pressed(Key::Up, KeyRepeat::Yes) || pad_pressed(buttons::UP) {
                     menu.move_by(-1);
                 }
-                if window.is_key_pressed(Key::Down, KeyRepeat::Yes) {
+                if window.is_key_pressed(Key::Down, KeyRepeat::Yes) || pad_pressed(buttons::DOWN) {
                     menu.move_by(1);
                 }
                 let chosen = window.is_key_pressed(Key::Enter, KeyRepeat::No)
-                    || window.is_key_pressed(Key::X, KeyRepeat::No);
+                    || window.is_key_pressed(Key::X, KeyRepeat::No)
+                    || pad_pressed(buttons::A | buttons::B | buttons::START);
                 if let Some(path) = menu.selected().filter(|_| chosen) {
                     match Game::open(path) {
                         Ok(game) => {
@@ -137,7 +144,7 @@ fn main() {
                     screen = Screen::Home;
                     continue;
                 }
-                game.run_frame(keys::buttons(&window), audio.as_mut());
+                game.run_frame([keys::buttons(&window) | pads[0], pads[1]], audio.as_mut());
                 // the picture is always 512 pixels wide, which the window
                 // stretches
                 let (picture, height) = game.picture();

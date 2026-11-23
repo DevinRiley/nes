@@ -17,7 +17,8 @@ import (
 )
 
 // Without a ROM, it shows the ROMs in the roms directory to choose from.
-// Keys: arrows, X (A), Z (B), Enter (start), right Shift (select), F5 to
+// Gamepads work, the second as controller 2, or the keyboard as controller
+// 1: arrows, X (A), Z (B), Enter (start), right Shift (select). F5 to
 // save the game's state and F9 to load it, F3 to show how fast it's
 // running, and Escape to go back to the ROMs, or on them, to quit.
 //

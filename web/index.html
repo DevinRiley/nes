@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SNES</title>
+<title>Super Relax Turbo</title>
+<link rel="icon" type="image/png" href="{{root}}images/logo-1x.png">
 <style>
   :root {
     --night: #12000c;
@@ -27,6 +28,7 @@
     gap: 1rem;
     padding: 1.5rem 1rem;
     box-sizing: border-box;
+    background: radial-gradient(ellipse at 50% 35%, var(--plum), var(--night) 70%) fixed;
   }
   body.dragging {
     outline: 4px dashed var(--pink);
@@ -44,19 +46,37 @@
     display: none;
   }
   h1 {
-    margin: 2rem 0 1rem;
-    color: var(--pink);
+    margin: 0;
+    line-height: 0;
+  }
+  /* the logo is drawn at 3 times its pixel art's size, so at this size,
+     a high resolution screen shows it pixel for pixel */
+  h1 img {
+    width: 524px;
+    max-width: 100%;
+    height: auto;
+  }
+  h2 {
+    margin: 0;
   }
   .keys a {
     color: var(--pink);
     font-weight: 700;
   }
-  /* the SNES's picture is 8:7, shown 3 times its size, or smaller to fit */
+  /* the pictures are 8:7, as big as fits */
+  body.playing {
+    padding: 0;
+    background: black;
+  }
   #screen {
-    width: min(768px, 100%);
+    width: min(100vw, 100vh * 8 / 7);
     aspect-ratio: 8 / 7;
     background: black;
     image-rendering: pixelated;
+  }
+  .keys {
+    max-width: 40rem;
+    margin: 0;
   }
   .row {
     display: flex;
@@ -128,6 +148,15 @@
   input[type=file] {
     display: none;
   }
+  /* over the picture */
+  #status {
+    position: fixed;
+    top: 0;
+    left: 0;
+    margin: 0;
+    padding: 0 0.5rem;
+    background: rgb(0 0 0 / 0.6);
+  }
   #status, #rom-name, .keys {
     color: var(--muted);
     font-size: 0.9rem;
@@ -137,17 +166,18 @@
 </head>
 <body>
 <section id="home">
-  <h1>Super Nintendo</h1>
-  <label>Choose a ROM<input type="file" id="rom" accept=".sfc,.smc"></label>
-  <p id="rom-name">or drop a .sfc or .smc file here. To join a game, you can borrow the host's.</p>
+  <h1><img src="{{root}}images/super-relax-turbo-logo-hd-3x.png" alt="Super Relax Turbo"></h1>
+  <h2 id="console"></h2>
+  <label>Choose a ROM<input type="file" id="rom"></label>
+  <p id="rom-name"></p>
   <div class="row">
     <button id="play" disabled>Play</button>
     <button id="host" class="secondary" disabled>Host a game</button>
     <button id="join" class="secondary">Join a game</button>
   </div>
   <p id="message"></p>
-  <p class="keys">Arrows to move, X is A, Z is B, S is X, A is Y, Q and W are L and R, Enter is Start, right Shift is Select, and Escape quits back here</p>
-  <p class="keys"><a href="../">Back to the NES</a></p>
+  <p class="keys" id="keys"></p>
+  <p class="keys"><span id="other"></span> <a id="other-link">Play it here</a></p>
 </section>
 <dialog id="joining">
   <form method="dialog">

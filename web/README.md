@@ -1,8 +1,15 @@
-Code the emulators' web pages share. `netplay/` runs two player games over
-the network with rollback, through the relay server in `netplay/relay`, for
-any console: it's a port of the Go `netplay` package, which the NES's Go
-player uses, for players that run in the browser, like the SNES's.
+The emulators' web pages. They share everything but their emulators:
+
+- `shell/` is the page: choosing a game, the picture, sound, controls, saves,
+  and netplay. It only knows a console through `shell/emulator.ts`.
+- `netplay/` runs two player games over the network with rollback, through
+  the relay server in `../netplay/relay`. It's a port of the Go `netplay`
+  package, which the NES's native player uses, and they can play each other.
+- `nes/` and `snes/` describe each console, and wrap its emulator:
+  `../cmd/web`, in Go, and `../snes/web`, in Rust.
+
+`go run ./cmd/webserver`, in the repository's root, builds and serves it all.
 
     npm ci
-    npm run check   # type check
+    npm run check   # type check, after building the SNES once
     npm test

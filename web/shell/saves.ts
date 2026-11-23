@@ -1,5 +1,5 @@
-// Keeps games' saves in the browser, in IndexedDB, keyed by a hash of each
-// game's ROM, so a game finds its save whatever its file's called. Games
+// Keeps games' saves in the browser, in IndexedDB, keyed by each game's
+// ROM, so a game finds its save whatever its file's called. Games
 // save by writing to the cartridge's RAM at any time, so a game's save is
 // checked about once a second, and when it ends.
 
@@ -12,6 +12,9 @@ const CHECK_FRAMES = 60;
 export class SaveStore {
   private db: Promise<IDBDatabase> | undefined;
 
+  /** Each console keeps its saves in a database of its own. */
+  constructor(private readonly console: string) {}
+
   async load(key: string): Promise<Uint8Array | undefined> {
     const data = await this.run<ArrayBuffer | undefined>("readonly", (store) => store.get(key));
     return data ? new Uint8Array(data) : undefined;
@@ -23,7 +26,7 @@ export class SaveStore {
 
   private open(): Promise<IDBDatabase> {
     this.db ??= new Promise((resolve, reject) => {
-      const request = indexedDB.open("snes-saves", 1);
+      const request = indexedDB.open(`${this.console}-saves`, 1);
       request.onupgradeneeded = () => request.result.createObjectStore("saves");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -54,11 +57,10 @@ export class GameSave {
   ) {}
 
   /** Loads a game's save into the emulator, if the game has save RAM. */
-  static async load(emulator: Emulator, rom: Uint8Array, store: SaveStore): Promise<GameSave | undefined> {
+  static async load(emulator: Emulator, key: string, store: SaveStore): Promise<GameSave | undefined> {
     if (emulator.saveRam().length === 0) {
       return undefined;
     }
-    const key = await hash(rom);
     const data = await store.load(key);
     if (data) {
       emulator.loadSaveRam(data);
@@ -81,13 +83,6 @@ export class GameSave {
     this.stored = ram;
     this.store.store(this.key, ram).catch((err) => console.warn("Couldn't store the game's save:", err));
   }
-}
-
-/** A hex SHA-256 of some bytes. */
-async function hash(data: Uint8Array): Promise<string> {
-  // sliced, as hashing takes bytes in an ArrayBuffer of their own
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data.slice()));
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function equal(a: Uint8Array, b: Uint8Array): boolean {
