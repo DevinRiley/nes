@@ -27,18 +27,18 @@ const (
 )
 
 type ROM struct {
-	Mirroring       Mirroring
-	CartridgeMemory bool
-	Trainer         bool
-	FourScreen      bool
-	Mapper          uint8
-	VSUnisystem     bool
-	NES2Format      bool
-	TVSystem        TVSystem
-	PRGSize         uint
-	CHRSize         uint
-	PRGData         []byte
-	CHRData         []byte
+	Mirroring   Mirroring
+	Battery     bool // the cartridge's RAM has a battery, to save games
+	Trainer     bool
+	FourScreen  bool
+	Mapper      uint8
+	VSUnisystem bool
+	NES2Format  bool
+	TVSystem    TVSystem
+	PRGSize     uint
+	CHRSize     uint
+	PRGData     []byte
+	CHRData     []byte
 }
 
 // ## Flags 6 #
@@ -56,7 +56,7 @@ func parseFlags6Mirroring(flags byte) Mirroring {
 	return Mirroring(flags & 0x01)
 }
 
-func parseFlags6CartridgeMemory(flags byte) bool {
+func parseFlags6Battery(flags byte) bool {
 	// Second bit position from the right
 	return (uint8(flags>>1) & 0x01) == 1
 }
@@ -157,7 +157,7 @@ func ParseROM(file io.Reader) (*ROM, error) {
 	rom.PRGSize = parsePrgRomSize(header[4])
 	rom.CHRSize = parseChrRomSize(header[5])
 	rom.Mirroring = parseFlags6Mirroring(header[6])
-	rom.CartridgeMemory = parseFlags6CartridgeMemory(header[6])
+	rom.Battery = parseFlags6Battery(header[6])
 	rom.Trainer = parseFlags6Trainer(header[6])
 	rom.FourScreen = parseFlags6FourScreen(header[6])
 	rom.Mapper = parseMapper(header[6:8])

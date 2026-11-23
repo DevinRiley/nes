@@ -66,8 +66,9 @@ func main() {
 	check(frontend.Run(menu, *scale))
 }
 
-// openROM starts playing a ROM, with its state saved next to it, with the
-// extension .state.
+// openROM starts playing a ROM. Its save, for games with a battery, is
+// kept next to it, with the extension .sav, and its save state, from F5,
+// with the extension .state.
 func openROM(path string, overscan bool) (*frontend.Play, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -83,6 +84,7 @@ func openROM(path string, overscan bool) (*frontend.Play, error) {
 		Overscan:  overscan,
 		SaveState: func() error { return saveStateFile(console, statePath) },
 		LoadState: func() error { return loadStateFile(console, statePath) },
+		Save:      saveFileFor(path),
 	}}, nil
 }
 

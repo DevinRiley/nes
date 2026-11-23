@@ -57,6 +57,10 @@ type Options struct {
 
 	// Netplay, if set, plays a two player game over the network
 	Netplay *Netplay
+
+	// Save, if set, keeps the game's save, for cartridges with a battery.
+	// Netplay games don't use it, so both players' games start the same.
+	Save Save
 }
 
 // game is a game being played.
@@ -74,6 +78,7 @@ type game struct {
 
 	buttons byte   // the buttons held on the keyboard
 	match   *match // the netplay game, if there is one
+	saver   *saver // keeps the game's save, if it has one
 }
 
 // newGame starts playing a console, with its audio going to stream.
@@ -94,12 +99,17 @@ func newGame(console *nes.Console, options Options, stream *audioStream) *game {
 	g.pixels = make([]byte, nes.ScreenWidth*g.lines*4)
 	if options.Netplay != nil {
 		g.startMatch(*options.Netplay)
+	} else {
+		g.saver = newSaver(g)
 	}
 	return g
 }
 
-// close ends the game, leaving the netplay game, if there is one.
+// close ends the game, storing its save, or leaving the netplay game.
 func (g *game) close() {
+	if g.saver != nil {
+		g.saver.storeIfChanged(g)
+	}
 	if g.match != nil {
 		g.match.close()
 	}
@@ -157,6 +167,9 @@ func (g *game) runFrames() int {
 		g.console.StepFrame()
 		g.stats.addFrame(time.Since(start))
 		frames++
+		if g.saver != nil {
+			g.saver.frameRan(g)
+		}
 	}
 	return frames
 }

@@ -77,6 +77,7 @@ func buildNES(dir string) error {
 	}
 	files := map[string]string{
 		"index.html":   filepath.Join("cmd", "web", "index.html"),
+		"saves.js":     filepath.Join("cmd", "web", "saves.js"),
 		"wasm_exec.js": wasmExec,
 	}
 	images, err := filepath.Glob(filepath.Join("cmd", "web", "images", "*.png"))

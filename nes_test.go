@@ -62,7 +62,7 @@ func TestParseFlags6MirroringHorizontal(t *testing.T) {
 func TestParseFlags6CartridgeDoesNotHaveMemory(t *testing.T) {
 	flags := byte(0x00)
 
-	onboardMemory := parseFlags6CartridgeMemory(flags)
+	onboardMemory := parseFlags6Battery(flags)
 
 	if onboardMemory != false {
 		t.Error("Incorrectly parsed cartridge onboard memory")
@@ -72,7 +72,7 @@ func TestParseFlags6CartridgeDoesNotHaveMemory(t *testing.T) {
 func TestParseFlags6CartridgeHasMemory(t *testing.T) {
 	flags := byte(0x02)
 
-	onboardMemory := parseFlags6CartridgeMemory(flags)
+	onboardMemory := parseFlags6Battery(flags)
 
 	if onboardMemory != true {
 		t.Error("Incorrectly parsed cartridge onboard memory")
@@ -271,8 +271,8 @@ func TestParseRom(t *testing.T) {
 		t.Error("Incorrect Mirroring")
 	}
 
-	if rom.CartridgeMemory != true {
-		t.Error("Incorrect CartridgeMemory")
+	if rom.Battery != true {
+		t.Error("Incorrect Battery")
 	}
 
 	if rom.Trainer != true {

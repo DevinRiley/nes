@@ -72,6 +72,14 @@ func setUp(c choice) (*frontend.Play, error) {
 		return nil, err
 	}
 	g := &frontend.Play{Console: console, Options: frontend.Options{Title: c.name}}
+	// games played alone keep their saves in the browser
+	if c.mode == "play" && console.HasBattery() {
+		if save, err := loadPageSave(console); err != nil {
+			log.Println("playing without saving:", err)
+		} else {
+			g.Options.Save = save
+		}
+	}
 
 	switch {
 	case conn != nil:

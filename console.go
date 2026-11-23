@@ -35,7 +35,8 @@ type Console struct {
 	// Step, as a reference
 	lockstep bool
 
-	game uint32 // a checksum of the ROM, for save states
+	game    uint32 // a checksum of the ROM, for save states
+	battery bool   // the cartridge's RAM is the game's save
 }
 
 func NewConsole(rom *ROM) (*Console, error) {
@@ -49,6 +50,7 @@ func NewConsole(rom *ROM) (*Console, error) {
 	console := &Console{CPU: cpu, PPU: bus.PPU, APU: bus.APU, Bus: bus}
 	console.mapperIRQ, _ = mapper.(irqSource)
 	console.game = gameChecksum(rom)
+	console.battery = rom.Battery
 
 	cpu.Clock = console
 	cpu.FillDMC = bus.APU.FillDMC

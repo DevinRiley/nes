@@ -50,7 +50,13 @@ func Run(home Home, scale int) error {
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 
 	home.Show()
-	return ebiten.RunGame(&app{home: home, audio: stream})
+	a := &app{home: home, audio: stream}
+	err = ebiten.RunGame(a)
+	// closing the window mid-game ends it, storing its save
+	if a.game != nil {
+		a.game.close()
+	}
+	return err
 }
 
 func (a *app) Update() error {
