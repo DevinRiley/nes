@@ -1,0 +1,12 @@
+[package]
+name = "snes-web"
+version = "0.1.0"
+edition = "2024"
+description = "The SNES emulator's interface for the browser, as WebAssembly"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+snes = { path = ".." }
+wasm-bindgen = "0.2.130"

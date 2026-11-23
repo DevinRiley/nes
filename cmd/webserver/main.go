@@ -1,6 +1,6 @@
-// Command webserver builds the emulator for the web and serves it, along
-// with the netplay relay at /relay, to try it in a browser. Run it from
-// the repository's root:
+// Command webserver builds the emulators for the web and serves them, the
+// NES's at / and the SNES's at /snes/, along with the netplay relay at
+// /relay, to try them in a browser. Run it from the repository's root:
 //
 //	go run ./cmd/webserver
 //
@@ -25,6 +25,7 @@ import (
 func main() {
 	addr := flag.String("addr", "localhost:8080", "address to serve on")
 	out := flag.String("out", "", "write the site to this directory instead of serving it")
+	snes := flag.Bool("snes", true, "build the SNES emulator too, at /snes/, which needs Rust and Node")
 	flag.Parse()
 
 	dir := *out
@@ -36,8 +37,13 @@ func main() {
 		defer os.RemoveAll(dir)
 	}
 
-	if err := build(dir); err != nil {
+	if err := buildNES(dir); err != nil {
 		log.Fatal(err)
+	}
+	if *snes {
+		if err := buildSNES(dir); err != nil {
+			log.Fatal(err)
+		}
 	}
 	if *out != "" {
 		return
@@ -50,10 +56,10 @@ func main() {
 	log.Fatal(http.ListenAndServe(*addr, mux))
 }
 
-// build writes the site to dir: the page and its images, the emulator
-// built as WebAssembly, and Go's JavaScript support for running it, which has to
-// come from the same Go version that built it.
-func build(dir string) error {
+// buildNES writes the NES emulator's site to dir: the page and its images,
+// the emulator built as WebAssembly, and Go's JavaScript support for
+// running it, which has to come from the same Go version that built it.
+func buildNES(dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}

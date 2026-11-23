@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SNES</title>
+<style>
+  :root {
+    --night: #12000c;
+    --pink: #ff2a5a;
+    --cream: #fff0d0;
+    --muted: #bcc2da;
+  }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--night);
+    color: var(--cream);
+    font: 16px/1.5 system-ui, sans-serif;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.5rem 1rem;
+    box-sizing: border-box;
+  }
+  body.dragging {
+    outline: 4px dashed var(--pink);
+    outline-offset: -1rem;
+  }
+  /* the SNES's picture is 8:7, shown 3 times its size, or smaller to fit */
+  #screen {
+    width: min(768px, 100%);
+    aspect-ratio: 8 / 7;
+    background: black;
+    image-rendering: pixelated;
+  }
+  label {
+    padding: 0.6rem 1.2rem;
+    border: 3px solid black;
+    box-shadow: 4px 4px 0 black;
+    background: var(--pink);
+    color: white;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  input[type=file] {
+    display: none;
+  }
+  #status, .keys {
+    color: var(--muted);
+    font-size: 0.9rem;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<canvas id="screen" width="256" height="224"></canvas>
+<p id="status">Choose a ROM, or drop a .sfc or .smc file here</p>
+<label>Choose a ROM<input type="file" id="rom" accept=".sfc,.smc"></label>
+<p class="keys">Arrows to move, X is A, Z is B, S is X, A is Y, Q and W are L and R, Enter is Start, right Shift is Select</p>
+<script type="module" src="main.js"></script>
+</body>
+</html>

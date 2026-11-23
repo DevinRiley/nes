@@ -1,0 +1,17 @@
+{
+  "name": "snes-web",
+  "private": true,
+  "description": "The SNES emulator in the browser: the Rust emulator built into WebAssembly, and a TypeScript shell for the picture, sound, and controls",
+  "type": "module",
+  "scripts": {
+    "build": "npm run wasm && npm run bindings && npm run check && npm run bundle",
+    "wasm": "cargo build --release -p snes-web --target wasm32-unknown-unknown",
+    "bindings": "wasm-bindgen --target web --out-dir pkg ../target/wasm32-unknown-unknown/release/snes_web.wasm",
+    "check": "tsc",
+    "bundle": "esbuild shell/main.ts shell/audio-worklet.ts --bundle --format=esm --target=es2022 --outdir=dist --sourcemap && cp index.html pkg/snes_web_bg.wasm dist/"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
