@@ -13,4 +13,5 @@ cpal = "0.18"
 font8x8 = "0.3.1"
 gilrs = "0.11.2"
 minifb = "0.29"
+png = "0.18.1"
 snes = { path = ".." }

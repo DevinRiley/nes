@@ -91,7 +91,7 @@ fn main() {
         .unwrap_or(3);
     let options = WindowOptions {
         resize: true,
-        scale_mode: ScaleMode::Stretch,
+        scale_mode: ScaleMode::AspectRatioStretch,
         ..WindowOptions::default()
     };
     let mut window = Window::new(HOME_TITLE, 256 * scale, 224 * scale, options)
@@ -102,7 +102,7 @@ fn main() {
         window.set_title(&game.title);
     }
 
-    let mut canvas = Canvas::new(256, 224);
+    let mut canvas = Canvas::new(menu::WIDTH, menu::HEIGHT);
     let mut clock = FrameClock::new();
     while window.is_open() {
         let frames = clock.wait();
@@ -128,6 +128,7 @@ fn main() {
                         Ok(game) => {
                             window.set_title(&game.title);
                             screen = Screen::Playing(Box::new(game));
+                            window.update();
                             continue;
                         }
                         Err(err) => menu.message = Some(err),
@@ -147,14 +148,16 @@ fn main() {
                     menu.refresh();
                     window.set_title(HOME_TITLE);
                     screen = Screen::Home;
+                    // reads the keys again, or the home screen would see
+                    // the same Escape, and quit
+                    window.update();
                     continue;
                 }
                 let held = [keys::buttons(&window) | pads[0], pads[1]];
                 for _ in 0..frames {
                     game.run_frame(held, audio.as_mut());
                 }
-                // the picture is always 512 pixels wide, which the window
-                // stretches
+                // the window scales it to fit, keeping its shape
                 let (picture, height) = game.picture();
                 window
                     .update_with_buffer(picture, ppu::WIDTH, height)

@@ -1,7 +1,10 @@
 package frontend
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"image/png"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -68,5 +71,43 @@ func TestMenuPlaysNext(t *testing.T) {
 	menu.PlayNext(play)
 	if got, err := menu.Update(); got != play || err != nil {
 		t.Error("expected the game to play straight away")
+	}
+}
+
+// The menu fits whatever it lists, and shows which is selected.
+func TestMenuRenders(t *testing.T) {
+	menu := NewMenu("roms", nil)
+	for i := 0; i < 10; i++ {
+		menu.roms = append(menu.roms, fmt.Sprintf("roms/A Game With A Very Long Name Indeed %d.nes", i))
+	}
+	selectedRow := func() int {
+		menu.render()
+		for row := 0; row < menuRows; row++ {
+			if menu.picture.RGBAAt(menuWidth/2, menuListTop+row*menuRowHeight-2) == pink {
+				return row
+			}
+		}
+		return -1
+	}
+	for _, test := range []struct{ selected, row int }{{0, 0}, {5, 3}, {9, 5}} {
+		menu.selected = test.selected
+		if row := selectedRow(); row != test.row {
+			t.Errorf("game %d should be on row %d, not %d", test.selected, test.row, row)
+		}
+	}
+	menu.roms, menu.message = nil, "Nothing\nhere"
+	menu.render()
+
+	// MENU_PNG saves pictures of it, to look at
+	if path := os.Getenv("MENU_PNG"); path != "" {
+		real := NewMenu("../../roms", nil)
+		real.Show()
+		real.move(2)
+		real.render()
+		for name, m := range map[string]*Menu{"menu": real, "empty": menu} {
+			var data bytes.Buffer
+			png.Encode(&data, m.picture)
+			os.WriteFile(filepath.Join(path, "nes-"+name+".png"), data.Bytes(), 0o644)
+		}
 	}
 }

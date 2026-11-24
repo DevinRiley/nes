@@ -24,7 +24,7 @@ for (const console of consoles) {
   });
   writeFileSync(`${dir}/index.html`, readFileSync("index.html", "utf8").replaceAll("{{root}}", root));
 }
-cpSync("images", "dist/images", { recursive: true });
+cpSync("../images", "dist/images", { recursive: true, filter: (path) => !path.endsWith(".go") });
 if (consoles.includes("snes")) {
   cpSync("../snes/web/pkg/snes_web_bg.wasm", "dist/snes/snes_web_bg.wasm");
 }

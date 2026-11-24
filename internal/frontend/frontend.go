@@ -89,6 +89,11 @@ func (a *app) quit() {
 }
 
 func (a *app) Draw(screen *ebiten.Image) {
+	// the screen is still the last one's size, for the frame after going
+	// between home and a game
+	if width, height := a.Layout(0, 0); screen.Bounds().Dx() != width || screen.Bounds().Dy() != height {
+		return
+	}
 	if a.game != nil {
 		a.game.draw(screen)
 	} else {
@@ -100,5 +105,5 @@ func (a *app) Layout(outsideWidth, outsideHeight int) (int, int) {
 	if a.game != nil {
 		return nes.ScreenWidth, a.game.lines
 	}
-	return nes.ScreenWidth, visibleLines
+	return a.home.Size()
 }

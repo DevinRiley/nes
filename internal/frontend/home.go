@@ -22,5 +22,7 @@ type Home interface {
 	// once one's been chosen, or ebiten.Termination to quit.
 	Update() (*Play, error)
 
+	// Size is the size of the screen Draw draws on.
+	Size() (width, height int)
 	Draw(screen *ebiten.Image)
 }
