@@ -393,11 +393,16 @@ impl Hardware {
         self.channels[channel].hdma_transfer = true;
     }
 
-    /// Starts HDMA's tables over, at the start of a frame.
+    /// Starts HDMA over, at the start of a frame, with the tables of the
+    /// channels that are on. The others can be turned on during the frame,
+    /// and carry on from their table address and line counter, which the
+    /// game sets itself.
     fn init_hdma(&mut self) {
+        let any_on = self.hdma_enabled != 0;
         for channel in 0..8 {
             let c = &mut self.channels[channel];
-            c.hdma_done = true;
+            c.hdma_done = false;
+            c.hdma_transfer = any_on;
             if self.hdma_enabled & (1 << channel) != 0 {
                 c.table_address = c.a_address;
                 self.next_hdma_entry(channel);
@@ -808,5 +813,34 @@ mod tests {
             fresh.load_save_ram(&[0; 10]).is_err(),
             "a save of the wrong size should be rejected"
         );
+    }
+
+    #[test]
+    fn hdma_can_be_turned_on_during_a_frame() {
+        let mut hardware = Snes::new(&rom_with_save()).unwrap().hardware;
+        // a table at $7E1000, which sets the backdrop's fixed color on 2
+        // lines, then ends
+        hardware.wram[0x1000..0x1006].copy_from_slice(&[0x01, 0x21, 0x01, 0x22, 0x00, 0x00]);
+        for (register, value) in [
+            (0x4310, 0x00), // a byte at a time
+            (0x4311, 0x32),
+            (0x4314, 0x7E),
+        ] {
+            hardware.write_dma_register(register, value);
+        }
+        // off at the start of the frame, then set up by hand, as Street
+        // Fighter II does, so the next line reads the table's first entry
+        hardware.init_hdma();
+        for (register, value) in [(0x4318, 0x00), (0x4319, 0x10), (0x431A, 0x01)] {
+            hardware.write_dma_register(register, value);
+        }
+        hardware.write_cpu_register(0x420C, 0x02);
+        let mut addresses = Vec::new();
+        for _ in 0..5 {
+            hardware.run_hdma();
+            addresses.push(hardware.channels[1].table_address);
+        }
+        assert_eq!(addresses, [0x1001, 0x1003, 0x1005, 0x1005, 0x1005]);
+        assert!(hardware.channels[1].hdma_done);
     }
 }
