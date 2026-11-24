@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"testing"
+	"time"
 
 	"github.com/DevinRiley/nes"
 	"github.com/DevinRiley/nes/netplay"
@@ -40,6 +41,13 @@ func TestNetplayMatch(t *testing.T) {
 			},
 			Waiting: "waiting",
 		}}, &audioStream{})
+	}
+
+	// the games start in the background
+	for _, g := range games {
+		for len(g.match.started) == 0 {
+			time.Sleep(time.Millisecond)
+		}
 	}
 
 	for update := 0; update < 300; update++ {
