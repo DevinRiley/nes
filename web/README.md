@@ -1,5 +1,8 @@
-The emulators' web pages. They share everything but their emulators:
+The emulators' web pages: one to choose a console, and one for each console,
+which share everything but their emulators:
 
+- `home/` is the page to choose a console, with a 3D controller for each,
+  from `models/` (see its credits). The logo's intro is in `intro.css`.
 - `shell/` is the page: choosing a game, the picture, sound, controls, saves,
   and netplay. It only knows a console through `shell/emulator.ts`.
 - `netplay/` runs two player games over the network with rollback, through

@@ -10,8 +10,9 @@ import (
 	"strings"
 )
 
-// build writes the site to dir: the NES's page, and the SNES's, if it's
-// wanted, in dir/snes. Both are the same TypeScript, in web/, around each
+// build writes the site to dir: the page to choose a console on, with the
+// NES's page in dir/nes, and the SNES's, if it's wanted, in dir/snes. The
+// consoles' pages are the same TypeScript, in web/, around each
 // console's emulator, built as WebAssembly: the NES's with Go, and the
 // SNES's with Rust.
 func build(dir string, snes bool) error {
@@ -25,7 +26,7 @@ func build(dir string, snes bool) error {
 	if err := buildPages(dir, consoles); err != nil {
 		return fmt.Errorf("building the pages, which needs Node 18 or later: %w", err)
 	}
-	return buildNES(dir)
+	return buildNES(filepath.Join(dir, "nes"))
 }
 
 // buildNES builds the NES emulator into dir, with Go's JavaScript support

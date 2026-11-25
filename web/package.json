@@ -6,11 +6,15 @@
   "scripts": {
     "check": "tsc",
     "build": "node build.mjs",
-    "test": "esbuild netplay/*.test.ts shell/*.test.ts --bundle --platform=node --format=esm --outdir=.test-build --entry-names=[name] --log-level=warning && node --test .test-build/*.test.js"
+    "test": "esbuild netplay/*.test.ts shell/*.test.ts home/*.test.ts --bundle --platform=node --format=esm --outdir=.test-build --entry-names=[name] --log-level=warning && node --test .test-build/*.test.js"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "@types/three": "^0.187.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "three": "0.187.0"
   }
 }

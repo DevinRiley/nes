@@ -97,7 +97,6 @@ export const snes: Console = {
   inputBytes: 2,
   // the master clock, over 1364 clocks a line and 262 lines
   frameRate: 21_477_272 / (1364 * 262),
-  other: { href: "../", text: "Got an NES game?" },
 
   async start(rom) {
     memory ??= (await init()).memory;

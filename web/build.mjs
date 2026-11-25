@@ -1,30 +1,38 @@
-// Builds the consoles' pages into dist/: node build.mjs [nes] [snes]. Each
-// console's emulator has to be built first, which the dev server
-// (cmd/webserver) does; this bundles its page, from the same shell.
+// Builds the site into dist/: node build.mjs [nes] [snes]. That's the page to
+// choose a console on, and each console's page, from the same shell, in a
+// directory of its own. Each console's emulator has to be built first, which
+// the dev server (cmd/webserver) does.
 
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, rmSync } from "node:fs";
 import { build } from "esbuild";
 
-/** Where each console's page goes, and the way back from it to the site's root */
-const pages = { nes: { dir: "dist", root: "" }, snes: { dir: "dist/snes", root: "../" } };
+const consoles = process.argv.length > 2 ? process.argv.slice(2) : ["nes", "snes"];
 
-const consoles = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(pages);
+const options = { bundle: true, format: "esm", target: "es2022", sourcemap: true, logLevel: "warning" };
+
 rmSync("dist", { recursive: true, force: true });
-for (const console of consoles) {
-  const { dir, root } = pages[console];
-  mkdirSync(dir, { recursive: true });
-  await build({
-    entryPoints: { main: `${console}/main.ts`, "audio-worklet": "shell/audio-worklet.ts" },
-    bundle: true,
-    format: "esm",
-    target: "es2022",
-    outdir: dir,
-    sourcemap: true,
-    logLevel: "warning",
-  });
-  writeFileSync(`${dir}/index.html`, readFileSync("index.html", "utf8").replaceAll("{{root}}", root));
-}
+
+await build({
+  ...options,
+  entryPoints: { main: "home/main.ts", intro: "home/intro.ts", page: "home/page.css" },
+  outdir: "dist",
+  minify: true, // three.js is big
+  define: { BUILT: JSON.stringify(consoles) },
+});
+cpSync("home/index.html", "dist/index.html");
+cpSync("home/credits.html", "dist/credits.html");
+cpSync("models", "dist/models", { recursive: true });
 cpSync("../images", "dist/images", { recursive: true, filter: (path) => !path.endsWith(".go") });
+
+for (const console of consoles) {
+  const outdir = `dist/${console}`;
+  await build({
+    ...options,
+    entryPoints: { main: `${console}/main.ts`, "audio-worklet": "shell/audio-worklet.ts", page: "shell/page.css" },
+    outdir,
+  });
+  cpSync("shell/index.html", `${outdir}/index.html`);
+}
 if (consoles.includes("snes")) {
   cpSync("../snes/web/pkg/snes_web_bg.wasm", "dist/snes/snes_web_bg.wasm");
 }

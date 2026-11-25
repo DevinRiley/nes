@@ -1,0 +1,71 @@
+/* The page to choose a console. */
+
+@import "../styles/base.css";
+@import "intro.css";
+
+#consoles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.5rem;
+  width: 100%;
+  margin: 1rem 0;
+}
+#consoles a {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(26rem, 100%);
+  box-sizing: border-box;
+  aspect-ratio: 16 / 10;
+  /* dragging sideways turns the controller, and scrolls otherwise */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  border: 3px solid transparent;
+  color: var(--cream);
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+#consoles a:focus-visible {
+  outline: none;
+  border-color: var(--pink);
+}
+#consoles a.grabbed {
+  cursor: grabbing;
+}
+/* taller than its link, with room for the controller however it's turned */
+#consoles canvas {
+  position: absolute;
+  top: -12.5%;
+  width: 100%;
+  height: 125%;
+  pointer-events: none;
+}
+/* the name's only for screen readers, as the controller shows which it is */
+#consoles span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* without WebGL, or if the model doesn't load, the name's shown instead */
+#consoles a.plain canvas {
+  display: none;
+}
+#consoles a.plain {
+  aspect-ratio: auto;
+  padding: 2.5rem 0;
+  background: var(--steel);
+}
+#consoles a.plain span {
+  position: relative;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}

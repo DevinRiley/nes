@@ -151,7 +151,6 @@ export const nes: Console = {
   inputBytes: 1,
   // the CPU's clock, over 29780.5 cycles a frame
   frameRate: 1_789_773 / 29780.5,
-  other: { href: "snes/", text: "Got a Super Nintendo game?" },
 
   async start(rom) {
     await load();

@@ -1,0 +1,101 @@
+/* The logo's intro: Super and Relax fly in from each side and collide,
+   shaking, then Turbo zooms in, and the controllers appear. The logo is in
+   layers, which stacked are the same as the whole logo, so it's the last
+   frame too. */
+
+/* when the words meet, and Turbo starts zooming in, and lands */
+body {
+  --meet: 2s;
+  --zoom: 2.7s;
+  --land: 3.15s;
+}
+#logo {
+  position: relative;
+  z-index: 1;
+}
+#logo img:not(.super) {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+#logo.loading img {
+  visibility: hidden;
+}
+/* no scrollbars for what flies in from outside the page */
+html:has(#logo.playing) {
+  overflow: hidden;
+}
+
+#logo.playing .super {
+  animation: from-left var(--meet) cubic-bezier(0.3, 0.1, 0.9, 0.6) both, flash 0.5s var(--meet);
+}
+#logo.playing .relax {
+  animation: from-right var(--meet) cubic-bezier(0.3, 0.1, 0.9, 0.6) both, flash 0.5s var(--meet);
+}
+#logo.playing .turbo {
+  /* it zooms from its own middle */
+  transform-origin: 80% 79%;
+  animation: zoom calc(var(--land) - var(--zoom)) cubic-bezier(0.5, 0, 1, 0.7) var(--zoom) both, settle 0.35s var(--land), flash 0.4s var(--land);
+}
+#logo.playing .swoosh {
+  animation: wipe 0.45s ease-out var(--land) both;
+}
+#logo.playing {
+  animation: shake 0.6s var(--meet), shake 0.4s var(--land);
+}
+/* the controllers wait for it to end, then fade in */
+#consoles {
+  transition: opacity 0.3s;
+}
+#logo:is(.loading, .playing) ~ #consoles {
+  visibility: hidden;
+  opacity: 0;
+}
+/* the boom: a ring, from where the words meet */
+#logo.playing::before {
+  content: "";
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  width: 40%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, transparent 45%, var(--cream) 58%, var(--pink) 64%, transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+  animation: boom 0.7s ease-out var(--meet);
+}
+
+@keyframes from-left {
+  from { transform: translateX(calc(-50vw - 50%)); }
+}
+@keyframes from-right {
+  from { transform: translateX(calc(50vw + 50%)); }
+}
+@keyframes zoom {
+  from { transform: scale(9); opacity: 0; }
+  50% { opacity: 1; }
+}
+@keyframes settle {
+  40% { transform: scale(0.9); }
+  75% { transform: scale(1.04); }
+}
+@keyframes wipe {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+@keyframes flash {
+  from { filter: brightness(2.5); }
+}
+@keyframes boom {
+  from { transform: translate(-50%, -50%) scale(0.2); opacity: 1; }
+  to { transform: translate(-50%, -50%) scale(4); opacity: 0; }
+}
+@keyframes shake {
+  10% { transform: translate(-12px, 7px) rotate(-0.8deg); }
+  25% { transform: translate(10px, -8px) rotate(0.7deg); }
+  40% { transform: translate(-8px, -5px) rotate(-0.5deg); }
+  55% { transform: translate(6px, 5px) rotate(0.4deg); }
+  70% { transform: translate(-4px, 3px); }
+  85% { transform: translate(2px, -2px); }
+}

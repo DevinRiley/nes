@@ -64,8 +64,6 @@ export interface Console {
   readonly inputBytes: 1 | 2;
   /** Frames a second */
   readonly frameRate: number;
-  /** The other console's page */
-  readonly other: { href: string; text: string };
 
   /** Starts a game, failing if the ROM isn't one for this console. */
   start(rom: Uint8Array): Promise<Emulator>;

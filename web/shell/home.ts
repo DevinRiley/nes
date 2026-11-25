@@ -33,12 +33,10 @@ export class Home {
   private readonly room = element<HTMLInputElement>("room");
 
   constructor(console: Console, actions: HomeActions) {
-    const extensions = console.extensions.join(" or ");
     element<HTMLElement>("console").textContent = console.name;
     element<HTMLElement>("keys").textContent = `${console.keyHelp}, F3 shows the speed, and Escape quits back here`;
-    element<HTMLElement>("other").textContent = console.other.text;
-    element<HTMLAnchorElement>("other-link").href = console.other.href;
-    this.romName.textContent = `or drop a ${extensions} file here. To join a game, you can borrow the host's.`;
+    // netplay's options in the URL carry over
+    element<HTMLAnchorElement>("consoles").search = location.search;
     const input = element<HTMLInputElement>("rom");
     input.accept = console.extensions.join(",");
     pickRoms(input, document.body, (rom) => {

@@ -1,6 +1,6 @@
-// Command webserver builds the emulators for the web and serves them, the
-// NES's at / and the SNES's at /snes/, along with the netplay relay at
-// /relay, to try them in a browser. Run it from the repository's root:
+// Command webserver builds the emulators for the web and serves them, with
+// the page to choose one at /, the NES's at /nes/, and the SNES's at /snes/,
+// along with the netplay relay at /relay, to try them in a browser. Run it from the repository's root:
 //
 //	go run ./cmd/webserver
 //
@@ -41,8 +41,17 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServer(http.Dir(dir)))
+	mux.Handle("/", uncached(http.FileServer(http.Dir(dir))))
 	mux.Handle("/relay", relay.NewHandler())
 	fmt.Printf("serving the emulator at http://%s, and the netplay relay at ws://%s/relay\n", *addr, *addr)
 	log.Fatal(http.ListenAndServe(*addr, mux))
+}
+
+// uncached has browsers check for newer files each time, as they can guess
+// otherwise, and keep showing old ones.
+func uncached(handler http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		handler.ServeHTTP(w, r)
+	})
 }

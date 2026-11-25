@@ -11,5 +11,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["netplay", "shell", "nes", "snes"]
+  "include": ["netplay", "shell", "nes", "snes", "home"]
 }

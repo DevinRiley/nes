@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Super Relax Turbo</title>
+<link rel="icon" type="image/png" href="../images/logo-1x.png">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<section id="home">
+  <h1><img src="../images/super-relax-turbo-logo-hd-3x.png" alt="Super Relax Turbo"></h1>
+  <h2 id="console"></h2>
+  <label>Choose a ROM<input type="file" id="rom"></label>
+  <p id="rom-name"></p>
+  <div class="row">
+    <button id="play" disabled>Play</button>
+    <button id="host" class="secondary" disabled>Host a game</button>
+    <button id="join" class="secondary">Join a game</button>
+  </div>
+  <p id="message"></p>
+  <p class="small" id="keys"></p>
+  <p class="small"><a href="../" id="consoles">Choose another console</a> · <a href="../credits.html">Credits</a></p>
+</section>
+<dialog id="joining">
+  <form method="dialog">
+    <h2>Join a game</h2>
+    <p>Enter the 4 letter code the host sees</p>
+    <input type="text" id="room" maxlength="4" minlength="4" required autocomplete="off" placeholder="Code" aria-label="Game code">
+    <div class="row">
+      <button value="join">Join</button>
+      <button value="cancel" class="secondary" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
+<section id="game">
+  <canvas id="screen" width="256" height="224"></canvas>
+  <p id="status"></p>
+</section>
+<script type="module" src="main.js"></script>
+</body>
+</html>

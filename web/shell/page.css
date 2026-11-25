@@ -1,0 +1,111 @@
+/* A console's page. */
+
+@import "../styles/base.css";
+
+body.dragging {
+  outline: 4px dashed var(--pink);
+  outline-offset: -1rem;
+}
+/* the home screen, or the game, depending on whether a game is playing */
+body.playing #home, body:not(.playing) #game {
+  display: none;
+}
+/* the pictures are 8:7, as big as fits */
+body.playing {
+  padding: 0;
+  background: black;
+}
+#screen {
+  width: min(100vw, 100vh * 8 / 7);
+  aspect-ratio: 8 / 7;
+  background: black;
+  image-rendering: pixelated;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+label, button, input[type=text] {
+  padding: 0.6rem 1.2rem;
+  border: 3px solid black;
+  box-shadow: 4px 4px 0 black;
+  font: inherit;
+  font-weight: 700;
+}
+label, button {
+  background: var(--pink);
+  color: white;
+  cursor: pointer;
+}
+label:active, button:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 black;
+}
+button.secondary {
+  background: var(--steel);
+}
+button:disabled {
+  background: #3a2a38;
+  color: #8a7a86;
+  cursor: default;
+}
+#message {
+  color: var(--pink);
+  font-weight: 700;
+  min-height: 1.5em;
+}
+#message.status {
+  color: var(--muted);
+}
+dialog {
+  padding: 1.5rem 2rem;
+  border: 3px solid black;
+  box-shadow: 6px 6px 0 black;
+  background: var(--plum);
+  color: var(--cream);
+  text-align: center;
+}
+dialog::backdrop {
+  background: rgb(18 0 12 / 0.75);
+}
+dialog h2 {
+  margin: 0;
+  color: var(--pink);
+}
+dialog p {
+  margin: 0.5rem 0 1rem;
+  color: var(--muted);
+}
+dialog input[type=text] {
+  width: 6em;
+  margin-bottom: 1.25rem;
+  background: var(--cream);
+  color: var(--night);
+  font-size: 1.5rem;
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+}
+input[type=file] {
+  display: none;
+}
+/* until a ROM's chosen */
+#rom-name:empty {
+  display: none;
+}
+/* over the picture */
+#status {
+  position: fixed;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 0 0.5rem;
+  background: rgb(0 0 0 / 0.6);
+}
+#status, #rom-name {
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
