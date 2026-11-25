@@ -93,6 +93,11 @@ export const snes: Console = {
     [PadButton.PadLeft]: Button.Left,
     [PadButton.PadRight]: Button.Right,
   },
+  database: {
+    system: "Nintendo - Super Nintendo Entertainment System",
+    // the header copiers added, which makes the size 512 bytes over a whole number of kilobytes
+    headerless: (rom) => (rom.length % 1024 === 512 ? rom.subarray(512) : rom),
+  },
   keyHelp: "Arrows to move, X is A, Z is B, S is X, A is Y, Q and W are L and R, Enter is Start, right Shift is Select, or use a gamepad",
   inputBytes: 2,
   // the master clock, over 1364 clocks a line and 262 lines

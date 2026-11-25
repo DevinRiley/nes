@@ -11,8 +11,11 @@
 <section id="home">
   <h1><img src="../images/super-relax-turbo-logo-hd-3x.png" alt="Super Relax Turbo"></h1>
   <h2 id="console"></h2>
-  <label>Choose a ROM<input type="file" id="rom"></label>
-  <p id="rom-name"></p>
+  <div id="covers" hidden></div>
+  <div class="row">
+    <label>Add a ROM<input type="file" id="rom"></label>
+    <button id="remove" class="secondary" hidden>Remove from library</button>
+  </div>
   <div class="row">
     <button id="play" disabled>Play</button>
     <button id="host" class="secondary" disabled>Host a game</button>

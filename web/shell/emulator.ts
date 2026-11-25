@@ -1,6 +1,7 @@
 // What the shell needs from each console's emulator. The shell doesn't know
 // which console it's running: web/nes and web/snes describe theirs.
 
+import type { GameDatabase } from "./game-names.js";
 import type { PadLayout } from "./gamepads.js";
 
 /** A frame's picture, as RGBA, a line at a time. */
@@ -62,6 +63,8 @@ export interface Console {
   readonly keyHelp: string;
   /** How many bytes a controller's buttons take, in netplay */
   readonly inputBytes: 1 | 2;
+  /** Where its games are named, and their boxes' pictures found */
+  readonly database: GameDatabase;
   /** Frames a second */
   readonly frameRate: number;
 

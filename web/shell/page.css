@@ -91,10 +91,6 @@ dialog input[type=text] {
 input[type=file] {
   display: none;
 }
-/* until a ROM's chosen */
-#rom-name:empty {
-  display: none;
-}
 /* over the picture */
 #status {
   position: fixed;
@@ -104,8 +100,72 @@ input[type=file] {
   padding: 0 0.5rem;
   background: rgb(0 0 0 / 0.6);
 }
-#status, #rom-name {
+#status {
   color: var(--muted);
   font-size: 0.9rem;
   text-align: center;
+}
+
+/* the library's boxes, side by side in 3D (cover-flow.ts) */
+#covers {
+  width: 100%;
+  overflow: hidden;
+}
+#covers .stage {
+  position: relative;
+  height: 16rem;
+  perspective: 900px;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#covers .cover {
+  position: absolute;
+  bottom: 2.5rem;
+  left: calc(50% - 6.5rem);
+  width: 13rem;
+  height: 13rem;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  background: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* a reflection, on browsers that can */
+  -webkit-box-reflect: below 2px linear-gradient(transparent 70%, rgb(255 255 255 / 0.25));
+}
+#covers .cover:active {
+  transform: none;
+}
+#covers .cover img {
+  max-width: 100%;
+  max-height: 100%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6);
+  pointer-events: none;
+}
+#covers .cover.plain span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 75%;
+  height: 100%;
+  padding: 1rem;
+  box-sizing: border-box;
+  border: 3px solid black;
+  background: linear-gradient(160deg, var(--steel), var(--plum));
+  color: var(--cream);
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+#covers .caption {
+  margin: 0;
+  min-height: 1.5em;
+  font-weight: 700;
+  text-align: center;
+}
+#covers[hidden] {
+  display: none;
 }

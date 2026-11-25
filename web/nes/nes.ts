@@ -147,6 +147,16 @@ export const nes: Console = {
     [PadButton.PadLeft]: Button.Left,
     [PadButton.PadRight]: Button.Right,
   },
+  database: {
+    system: "Nintendo - Nintendo Entertainment System",
+    // the iNES header, and the trainer after it, if there is one
+    headerless(rom) {
+      if (rom[0] !== 0x4e || rom[1] !== 0x45 || rom[2] !== 0x53 || rom[3] !== 0x1a) {
+        return rom;
+      }
+      return rom.subarray(rom[6] & 0x04 ? 16 + 512 : 16);
+    },
+  },
   keyHelp: "Arrows to move, X is A, Z is B, Enter is Start, right Shift is Select, or use a gamepad, F5 saves the state and F9 loads it",
   inputBytes: 1,
   // the CPU's clock, over 29780.5 cycles a frame
