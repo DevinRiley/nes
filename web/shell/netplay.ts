@@ -3,6 +3,7 @@
 // game's frames through a rollback session.
 
 import { type Game, Session } from "../netplay/session.js";
+import { DirectTransport } from "../netplay/direct.js";
 import { Relay } from "../netplay/relay.js";
 import type { Console, Emulator } from "./emulator.js";
 import type { Buttons } from "./controllers.js";
@@ -12,6 +13,22 @@ import type { FrameRunner } from "./runner.js";
 function relayUrl(): string {
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
   return `${scheme}//${location.host}/relay`;
+}
+
+/**
+ * How the players find a way to connect directly: STUN servers tell each
+ * player the address the internet sees them at, to give the other. Without
+ * them, players can still connect directly on the same network, and
+ * otherwise play through the relay. ?stun=none leaves them out, and
+ * ?direct=0 doesn't try to connect directly at all.
+ */
+function directConfiguration(): RTCConfiguration | undefined {
+  const params = new URLSearchParams(location.search);
+  if (params.get("direct") === "0") {
+    return undefined;
+  }
+  const stun = params.get("stun") ?? "stun:stun.l.google.com:19302";
+  return { iceServers: stun === "none" ? [] : [{ urls: stun }] };
 }
 
 /** A netplay game, once both players are in, and it's started. */
@@ -62,7 +79,9 @@ async function start(console: Console, relay: Relay, signal: AbortSignal, waitFo
     signal.throwIfAborted();
     // both players' games start the same, without saves
     const emulator = await console.start(rom);
-    return { emulator, runner: new NetplayRunner(emulator, relay, console.inputBytes) };
+    const configuration = directConfiguration();
+    const transport = configuration ? new DirectTransport(relay, relay.player, configuration) : relay;
+    return { emulator, runner: new NetplayRunner(emulator, transport, relay, console.inputBytes) };
   } catch (err) {
     relay.close();
     throw err;
@@ -106,10 +125,11 @@ export class NetplayRunner implements FrameRunner {
 
   constructor(
     emulator: Emulator,
+    private readonly transport: Relay | DirectTransport,
     private readonly relay: Relay,
     inputBytes: 1 | 2,
   ) {
-    this.session = new Session(new EmulatorGame(emulator), relay, {
+    this.session = new Session(new EmulatorGame(emulator), transport, {
       player: relay.player,
       inputDelay: relay.inputDelay,
       inputBytes,
@@ -130,14 +150,15 @@ export class NetplayRunner implements FrameRunner {
       return this.session.update(buttons[0] | buttons[1]);
     } catch (err) {
       this.problem = err instanceof Error ? err.message : String(err);
-      this.relay.close();
+      this.transport.close();
       return false;
     }
   }
 
   status(): string {
     const { rollbacks, waits } = this.session.stats;
-    return `Player ${this.playerNumber} · input delay ${this.session.inputDelay} · ${rollbacks} rollbacks · ${waits} waits`;
+    const route = this.transport instanceof DirectTransport && this.transport.direct ? "direct" : "relayed";
+    return `Player ${this.playerNumber} · ${route} · input delay ${this.session.inputDelay} · ${rollbacks} rollbacks · ${waits} waits`;
   }
 
   stopped(): string {
@@ -145,6 +166,6 @@ export class NetplayRunner implements FrameRunner {
   }
 
   close(): void {
-    this.relay.close();
+    this.transport.close();
   }
 }

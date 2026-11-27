@@ -6,8 +6,10 @@ which share everything but their emulators:
 - `shell/` is the page: choosing a game, the picture, sound, controls, saves,
   and netplay. It only knows a console through `shell/emulator.ts`.
 - `netplay/` runs two player games over the network with rollback, through
-  the relay server in `../netplay/relay`. It's a port of the Go `netplay`
-  package, which the NES's native player uses, and they can play each other.
+  the relay server in `../netplay/relay`, or directly between browsers,
+  peer to peer, with WebRTC, when they can (`netplay/direct.ts`). It's a
+  port of the Go `netplay` package, which the NES's native player uses, and
+  they can play each other.
 - `nes/` and `snes/` describe each console, and wrap its emulator:
   `../cmd/web`, in Go, and `../snes/web`, in Rust.
 

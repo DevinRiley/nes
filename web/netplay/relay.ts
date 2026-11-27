@@ -143,6 +143,12 @@ export class Relay implements Transport {
     }
   }
 
+  /** Sends a message to the other player that mustn't be dropped, however many are waiting to be sent. */
+  post(message: Uint8Array<ArrayBuffer>): void {
+    this.throwIfFailed();
+    this.socket.send(message);
+  }
+
   /** The next packet from the other player, or undefined if there isn't one. */
   receive(): Uint8Array | undefined {
     const packet = this.inbox.shift();
