@@ -259,3 +259,39 @@ func TestHostLeavingBeforeAnyoneJoins(t *testing.T) {
 	}
 	t.Error("the room should go away when its host leaves")
 }
+
+func TestLimits(t *testing.T) {
+	server := httptest.NewServer(NewLimitedHandler(Limits{MaxRooms: 2, MaxPerClient: 3}))
+	t.Cleanup(server.Close)
+	url := "ws" + strings.TrimPrefix(server.URL, "http")
+	ctx := testContext(t)
+
+	var conns []*Conn
+	for i := 0; i < 2; i++ {
+		c, err := Connect(ctx, url, Options{Game: 1234})
+		if err != nil {
+			t.Fatal(err)
+		}
+		conns = append(conns, c)
+	}
+	if _, err := Connect(ctx, url, Options{Game: 1234}); err == nil || !strings.Contains(err.Error(), "too many games") {
+		t.Errorf("expected there to be too many rooms, got %v", err)
+	}
+	guest, err := Connect(ctx, url, Options{Room: conns[0].Room, Game: 1234})
+	if err != nil {
+		t.Fatalf("joining a room should still work: %v", err)
+	}
+	if _, err := Connect(ctx, url, Options{Room: conns[1].Room, Game: 1234}); err == nil || !strings.Contains(err.Error(), "too many connections") {
+		t.Errorf("expected too many connections from the one address, got %v", err)
+	}
+
+	// leaving makes room
+	guest.Close()
+	conns[0].Close()
+	time.Sleep(200 * time.Millisecond)
+	c, err := Connect(ctx, url, Options{Game: 1234})
+	if err != nil {
+		t.Fatalf("after leaving, there should be room: %v", err)
+	}
+	c.Close()
+}

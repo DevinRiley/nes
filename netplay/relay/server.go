@@ -23,8 +23,10 @@ import (
 // the games' packets, so it works for any console, and rooms only keep
 // which one, so players can't join a room for another.
 type Handler struct {
-	mu    sync.Mutex
-	rooms map[string]*room
+	mu      sync.Mutex
+	rooms   map[string]*room
+	limits  Limits
+	clients map[string]int // each client's connections, when they're limited
 }
 
 type room struct {
@@ -42,7 +44,7 @@ type room struct {
 const waitTimeout = 30 * time.Minute
 
 func NewHandler() *Handler {
-	return &Handler{rooms: map[string]*room{}}
+	return &Handler{rooms: map[string]*room{}, clients: map[string]int{}}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -55,6 +57,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(romChunkSize + romChunkHeader)
 	ctx := r.Context()
 
+	if h.limits.MaxPerClient > 0 {
+		client := h.limits.ClientAddress(r)
+		if !h.connect(client) {
+			refuse(ctx, conn, "too many connections from your address")
+			return
+		}
+		defer h.disconnect(client)
+	}
+
 	query := r.URL.Query()
 	code, game, console := query.Get("room"), query.Get("game"), query.Get("console")
 	if console == "" {
@@ -66,8 +77,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	rm, player, errMessage := h.join(code, console, game, inputDelay, conn)
 	if errMessage != "" {
-		send(ctx, conn, message{Error: errMessage})
-		conn.Close(websocket.StatusPolicyViolation, errMessage)
+		refuse(ctx, conn, errMessage)
 		return
 	}
 	defer h.leave(code, rm, player)
@@ -145,6 +155,9 @@ func (h *Handler) join(code, console, game string, inputDelay int, conn *websock
 		if game == "" {
 			return nil, 0, "to host a game, you need to choose a ROM"
 		}
+		if h.limits.MaxRooms > 0 && len(h.rooms) >= h.limits.MaxRooms {
+			return nil, 0, "the server has too many games going: try again later"
+		}
 		rm := &room{console: console, game: game, inputDelay: inputDelay, started: make(chan struct{}), done: make(chan struct{})}
 		rm.players[0] = conn
 		h.rooms[h.newCode()] = rm
@@ -205,6 +218,12 @@ func (h *Handler) newCode() string {
 			return string(code)
 		}
 	}
+}
+
+// refuse tells a player why they can't play, and disconnects them.
+func refuse(ctx context.Context, conn *websocket.Conn, why string) {
+	send(ctx, conn, message{Error: why})
+	conn.Close(websocket.StatusPolicyViolation, why)
 }
 
 func send(ctx context.Context, conn *websocket.Conn, m message) error {

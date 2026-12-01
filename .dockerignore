@@ -1,0 +1,16 @@
+# What the image doesn't need: games, build output, and test data
+.git
+/nes
+roms
+models
+*.state
+*.sav
+snes/roms
+snes/target
+snes/testdata
+snes/web/pkg
+web/node_modules
+web/dist
+web/.test-build
+deploy/.env
+**/.DS_Store

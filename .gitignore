@@ -29,7 +29,7 @@
 *.sav
 *.srm
 
-# secrets, and local settings
+# secrets, like deploy/.env, and local settings
 .env
 *.env
 .claude/settings.local.json

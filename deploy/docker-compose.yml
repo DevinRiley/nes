@@ -1,0 +1,36 @@
+# Runs the site on a server, reachable only through a Cloudflare Tunnel: no
+# ports are opened on the server or the router. See README.md.
+
+services:
+  web:
+    build: ..
+    image: super-relax-turbo
+    restart: unless-stopped
+    # Cloudflare gives each visitor's address in CF-Connecting-IP, which can
+    # be trusted, as the tunnel's the only way in
+    command: ["-max-rooms", "100", "-max-per-client", "6", "-client-ip-header", "CF-Connecting-IP"]
+    networks: [internal]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 200
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      # from .env, next to this file: see README.md
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in deploy/.env}
+    depends_on: [web]
+    # the internal network to reach the site, and the default one to reach Cloudflare
+    networks: [internal, default]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+
+networks:
+  # nothing on it can reach the internet: the site never needs to
+  internal:
+    internal: true
