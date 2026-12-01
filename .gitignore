@@ -15,3 +15,21 @@
 /models
 
 .DS_Store
+
+# games, and their saves, wherever they are: only the test ROMs, which are
+# free to share, belong in the repository
+*.nes
+!/nestest.nes
+!/testroms/**/*.nes
+*.fds
+*.sfc
+*.smc
+*.zip
+*.7z
+*.sav
+*.srm
+
+# secrets, and local settings
+.env
+*.env
+.claude/settings.local.json
